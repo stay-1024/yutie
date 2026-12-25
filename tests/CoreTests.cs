@@ -16,6 +16,7 @@ internal static class CoreTests
         {
             TestLimits(root);
             TestHotkeyRules();
+            TestOptionalName(root);
             TestLegacyTopMostDefault(root);
             TestBackupRecovery(root);
             TestSeededFirstRun(root);
@@ -91,10 +92,24 @@ internal static class CoreTests
         Check("HOTKEY_VALID_COMBINATION", valid.GetValidationError() == null);
         Check("HOTKEY_DISPLAY_ORDER", valid.ToString() == "Ctrl + Alt + A");
         Check("HOTKEY_FUNCTION_KEY_ALONE", new HotkeySpec(0, HotkeySpec.VkF1).GetValidationError() == null);
-        Check("HOTKEY_BARE_LETTER_REJECTED", new HotkeySpec(0, HotkeySpec.VkA).GetValidationError() != null);
+        Check("HOTKEY_BARE_LETTER_VALID", new HotkeySpec(0, HotkeySpec.VkA).GetValidationError() == null);
+        Check("HOTKEY_BARE_DIGIT_VALID", new HotkeySpec(0, HotkeySpec.Vk0 + 7).GetValidationError() == null);
+        Check("HOTKEY_BARE_PUNCTUATION_VALID", new HotkeySpec(0, HotkeySpec.VkOem1).GetValidationError() == null);
+        Check("HOTKEY_BARE_NAVIGATION_VALID", new HotkeySpec(0, HotkeySpec.VkLeft).GetValidationError() == null);
+        Check("HOTKEY_BARE_ESCAPE_VALID", new HotkeySpec(0, HotkeySpec.VkEscape).GetValidationError() == null);
+        Check("HOTKEY_BARE_TAB_VALID", new HotkeySpec(0, HotkeySpec.VkTab).GetValidationError() == null);
+        Check("HOTKEY_BARE_SPACE_VALID", new HotkeySpec(0, HotkeySpec.VkSpace).GetValidationError() == null);
+        Check("HOTKEY_BARE_PRINT_SCREEN_VALID", new HotkeySpec(0, HotkeySpec.VkSnapshot).GetValidationError() == null);
+        Check("HOTKEY_F13_TO_F24_VALID", new HotkeySpec(0, HotkeySpec.VkF24).GetValidationError() == null
+            && HotkeySpec.GetKeyName(HotkeySpec.VkF24) == "F24");
+        Check("HOTKEY_MEDIA_KEY_VALID", new HotkeySpec(0, HotkeySpec.VkMediaPlayPause).GetValidationError() == null);
+        Check("HOTKEY_SHIFT_LETTER_VALID", new HotkeySpec(HotkeySpec.ModShift, HotkeySpec.VkA).GetValidationError() == null);
+        Check("HOTKEY_MODIFIER_ONLY_REJECTED", new HotkeySpec(0, 0x10).GetValidationError() != null);
         Check("HOTKEY_MODIFIER_WITHOUT_KEY_REJECTED", new HotkeySpec(HotkeySpec.ModControl, 0).GetValidationError() != null);
         Check("HOTKEY_UNKNOWN_KEY_REJECTED", new HotkeySpec(HotkeySpec.ModControl, 0xFF).GetValidationError() != null);
         Check("HOTKEY_SHIFT_FUNCTION_KEY_VALID", new HotkeySpec(HotkeySpec.ModShift, HotkeySpec.VkF12).GetValidationError() == null);
+        Check("HOTKEY_BARE_KEY_DISPLAY", new HotkeySpec(0, HotkeySpec.VkEscape).ToString() == "Escape"
+            && new HotkeySpec(0, HotkeySpec.VkMediaPlayPause).ToString() == "Media Play/Pause");
         Check("HOTKEY_EQUALS_AND_HASH", valid.Equals(valid.Clone()) && valid.GetHashCode() == valid.Clone().GetHashCode());
 
         List<Phrase> phrases = new List<Phrase>();
@@ -110,6 +125,33 @@ internal static class CoreTests
         phrases.Add(b);
         Check("HOTKEY_DUPLICATE_DETECTED", PhraseRules.FindDuplicateHotkey(phrases, valid, "b") == "第一条");
         Check("HOTKEY_SELF_NOT_DUPLICATE", PhraseRules.FindDuplicateHotkey(phrases, valid, "a") == "第二条");
+        b.Title = "";
+        Check("HOTKEY_DUPLICATE_UNNAMED_FALLBACK", PhraseRules.FindDuplicateHotkey(phrases, valid, "a") == PhraseRules.UnnamedTitle);
+    }
+
+    private static void TestOptionalName(string root)
+    {
+        Check("EMPTY_TITLE_VALID", PhraseRules.ValidateTitle("") == null);
+        Check("WHITESPACE_TITLE_VALID", PhraseRules.ValidateTitle("   ") == null);
+        Check("EMPTY_TITLE_DISPLAY_FALLBACK", PhraseRules.DisplayTitle("") == PhraseRules.UnnamedTitle
+            && PhraseRules.DisplayTitle("   ") == PhraseRules.UnnamedTitle);
+        Check("TITLE_TRIM_FOR_DISPLAY", PhraseRules.DisplayTitle("  正常名称  ") == "正常名称");
+
+        string dir = Path.Combine(root, "optional-name");
+        DataStore store = new DataStore(dir);
+        store.Load(false);
+        Phrase unnamed = Make("unnamed", "不需要名称也能保存的短语");
+        unnamed.Title = "";
+        unnamed.Hotkey = new HotkeySpec(0, HotkeySpec.VkA);
+        store.Data.Phrases.Add(unnamed);
+        store.Save();
+        DataStore reloaded = new DataStore(dir);
+        AppData data = reloaded.Load(false);
+        Check("UNNAMED_PHRASE_ROUND_TRIP", data.Phrases.Count == 1 && data.Phrases[0].Title == ""
+            && data.Phrases[0].Content == unnamed.Content);
+        Check("BARE_KEY_HOTKEY_ROUND_TRIP", data.Phrases[0].Hotkey != null
+            && data.Phrases[0].Hotkey.Modifiers == 0
+            && data.Phrases[0].Hotkey.VirtualKey == HotkeySpec.VkA);
     }
 
     private static void TestLegacyTopMostDefault(string root)

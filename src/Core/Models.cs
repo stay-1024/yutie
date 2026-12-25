@@ -116,11 +116,17 @@ namespace YuTie.Core
     public static class PhraseRules
     {
         public const int AccentCount = 6;
+        public const string UnnamedTitle = "未命名短语";
 
         public static string ValidateTitle(string title)
         {
-            if (string.IsNullOrWhiteSpace(title)) return "请填写短语名称。";
+            // A name is optional; phrases are identified by their content and stable ID.
             return null;
+        }
+
+        public static string DisplayTitle(string title)
+        {
+            return string.IsNullOrWhiteSpace(title) ? UnnamedTitle : title.Trim();
         }
 
         public static string ValidateContent(string content)
@@ -136,7 +142,7 @@ namespace YuTie.Core
             {
                 if (phrase == null || phrase.Hotkey == null) continue;
                 if (excludePhraseId != null && string.Equals(phrase.Id, excludePhraseId, StringComparison.Ordinal)) continue;
-                if (hotkey.Equals(phrase.Hotkey)) return phrase.Title;
+                if (hotkey.Equals(phrase.Hotkey)) return DisplayTitle(phrase.Title);
             }
             return null;
         }

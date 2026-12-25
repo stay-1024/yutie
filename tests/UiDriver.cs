@@ -29,6 +29,8 @@ internal static class UiDriver
     private const byte VK_1 = 0x31;
     private const byte VK_2 = 0x32;
     private const byte VK_3 = 0x33;
+    private const byte VK_J = 0x4A;
+    private const string UnnamedContent = "没有名称也能保存，按 J 单键即可粘贴。";
 
     [StructLayout(LayoutKind.Sequential)]
     private struct RECT
@@ -195,6 +197,45 @@ internal static class UiDriver
                 // DataContractJsonSerializer uses \u000d / \u000a escapes for CR/LF. The exact
                 // content is also verified end-to-end by the paste scenario's Ctrl+F9 assertion.
                 Check("JSON_IS_LARGE_ENOUGH_FOR_LONG_CONTENT", json.Length > longContent.Length + 1000);
+
+                // A second phrase leaves the optional title empty and binds a bare single key.
+                ClickRelative(main, 1002, 59);
+                IntPtr unnamedDialog = WaitForWindow(app.Id, "新建短语", 5000);
+                if (unnamedDialog == IntPtr.Zero) throw new Exception("second new phrase dialog not found");
+                Thread.Sleep(450);
+                ClickRelative(unnamedDialog, 190, 302);
+                Thread.Sleep(150);
+                SetClipboardText(UnnamedContent);
+                SendCombo(true, false, false, VK_V);
+                Thread.Sleep(300);
+                ClickRelative(unnamedDialog, 150, 471);
+                Thread.Sleep(180);
+                SendCombo(false, false, false, VK_J);
+                Thread.Sleep(350);
+                SaveShot(unnamedDialog, Path.Combine(shotDir, "editor-unnamed-singlekey.png"));
+                ClickRelative(unnamedDialog, 513, 679);
+                Thread.Sleep(1000);
+                if (WaitForWindow(app.Id, "新建短语", 500) != IntPtr.Zero)
+                {
+                    SaveShot(unnamedDialog, Path.Combine(shotDir, "editor-unnamed-save-failed.png"));
+                    throw new Exception("unnamed phrase editor stayed open after clicking save");
+                }
+                Console.WriteLine("UNNAMED_SINGLEKEY_SAVED");
+                Thread.Sleep(350);
+
+                // Filter by the phrase content so the unnamed card and its bare-key badge are visible.
+                ClickRelative(main, 400, 144);
+                Thread.Sleep(180);
+                SetClipboardText("没有名称");
+                SendCombo(true, false, false, VK_A);
+                Thread.Sleep(80);
+                SendCombo(true, false, false, VK_V);
+                Thread.Sleep(400);
+                SaveShot(main, Path.Combine(shotDir, "main-unnamed-singlekey.png"));
+
+                json = File.ReadAllText(jsonPath, Encoding.UTF8);
+                Check("JSON_HAS_EMPTY_TITLE", json.Contains("\"title\":\"\""));
+                Check("JSON_HAS_BARE_J_HOTKEY", json.Contains("\"modifiers\":0") && json.Contains("\"virtualKey\":74"));
                 Console.WriteLine("DIALOG_DONE json_bytes=" + Encoding.UTF8.GetByteCount(json));
             }
             finally
@@ -289,6 +330,12 @@ internal static class UiDriver
                         Check("HOTKEY_NEW_LONG_ARRIVED", longArrived);
                         Check("HOTKEY_NEW_LONG_EXACT_SUFFIX", afterLong.EndsWith(longContent, StringComparison.Ordinal));
                         Console.WriteLine("LONG_PASTE chars=" + (afterLong.Length - beforeLong) + " expected=" + longContent.Length);
+
+                        // A bare non-modifier key works as a global shortcut too. The unnamed phrase
+                        // created by the dialog scenario is saved without a name.
+                        SendCombo(false, false, false, VK_J);
+                        Thread.Sleep(1100);
+                        Check("HOTKEY_BARE_J_UNNAMED", ReadText(stateFile) == afterLong + UnnamedContent);
 
                         // The new phrase is also reachable from the list and from the second hotkey.
                         ClickRelative(main, 700, 110);

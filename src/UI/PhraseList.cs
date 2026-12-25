@@ -530,7 +530,7 @@ namespace YuTie.UI
 
         private static string FirstLetter(string title)
         {
-            if (string.IsNullOrWhiteSpace(title)) return "语";
+            if (string.IsNullOrWhiteSpace(title)) return "未";
             string trimmed = title.Trim();
             try
             {
@@ -555,8 +555,9 @@ namespace YuTie.UI
 
         private static string DisplayTitle(string title)
         {
-            if (string.IsNullOrEmpty(title) || title.Length <= 200) return title ?? "";
-            return title.Substring(0, 200) + "…";
+            string display = PhraseRules.DisplayTitle(title);
+            if (display.Length <= 200) return display;
+            return display.Substring(0, 200) + "…";
         }
 
         private static void DrawKeycaps(Graphics g, HotkeySpec hotkey, float left, float top, bool active)

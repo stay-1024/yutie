@@ -152,9 +152,12 @@ namespace YuTie.UI
             BackColor = Theme.Surface;
             TabStop = true;
             Cursor = Cursors.Hand;
+            // Capture physical keys (including letters/digits) even when a Chinese IME is active.
+            // Otherwise the IME may turn the key into VK_PROCESSKEY before WinForms sees it.
+            ImeMode = ImeMode.Disable;
             Size = new Size(548, 54);
             AccessibleName = "专属快捷键";
-            AccessibleDescription = "点击此框后按下 Ctrl、Alt、Win 等修饰键与另一个按键的组合。";
+            AccessibleDescription = "点击此框后按下任意一个非修饰键，或按下修饰键与另一个按键的组合。";
         }
 
         public HotkeySpec Value
@@ -228,13 +231,6 @@ namespace YuTie.UI
                 return true;
             }
             HotkeySpec candidate = CaptureShortcut(keyData);
-            if (keyCode == Keys.Escape && (candidate.Modifiers & (HotkeySpec.ModControl | HotkeySpec.ModAlt | HotkeySpec.ModWindows)) == 0)
-            {
-                _errorText = null;
-                Invalidate();
-                RaiseValueChanged();
-                return true;
-            }
             string error = candidate.GetValidationError();
             if (error != null)
             {
@@ -266,7 +262,7 @@ namespace YuTie.UI
                 DrawKeycaps(g, _value, 16f);
                 return;
             }
-            string text = _focused ? "请按下组合键…" : "未绑定 · 点击此框后直接按下快捷键";
+            string text = _focused ? "请按下任意非修饰键或组合键…" : "未绑定 · 点击此框后直接按下快捷键";
             if (!_focused)
             {
                 Color iconColor = Theme.Muted;

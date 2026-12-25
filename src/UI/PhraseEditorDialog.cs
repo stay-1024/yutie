@@ -59,10 +59,10 @@ namespace YuTie.UI
             BackColor = Theme.Surface;
             Font = Theme.Regular(14f);
 
-            _titleInput = new InputPanel(false, "例如：会议邀约", 0);
+            _titleInput = new InputPanel(false, "可留空，例如：会议邀约", 0);
             _titleInput.SetBounds(36, 136, 548, 50);
             _titleInput.TabIndex = 0;
-            _titleInput.AccessibleName = "名称";
+            _titleInput.AccessibleName = "名称（可选）";
 
             _contentInput = new InputPanel(true, "输入要复用的短语内容，支持换行，不限长度…", 0);
             _contentInput.SetBounds(36, 244, 548, 138);
@@ -271,7 +271,7 @@ namespace YuTie.UI
                 string duplicate = PhraseRules.FindDuplicateHotkey(_existing, spec, _isNew ? null : _original.Id);
                 if (duplicate != null)
                 {
-                    _hotkeyError = "该快捷键已绑定给「" + Theme.Ellipsize(duplicate, 14) + "」，请更换组合或先修改那条短语。";
+                    _hotkeyError = "该快捷键已绑定给「" + Theme.Ellipsize(duplicate, 14) + "」，请更换快捷键或先修改那条短语。";
                     _hotkeyBox.Focus();
                     Invalidate();
                     return;
@@ -319,7 +319,7 @@ namespace YuTie.UI
             DrawLabel(g, _isNew ? "新建短语" : "编辑短语", Theme.Bold(22f), Theme.Ink, new RectangleF(36f, 25f, 500f, 34f), StringAlignment.Near);
             DrawLabel(g, _isNew ? "创建一条常用语，并为它设置专属快捷键。" : "修改短语内容、快捷键或标记颜色。", Theme.Regular(13f), Theme.Secondary, new RectangleF(36f, 64f, 520f, 24f), StringAlignment.Near);
 
-            DrawLabel(g, "名称", Theme.Bold(13.5f), Theme.Ink, new RectangleF(36f, 110f, 300f, 22f), StringAlignment.Near);
+            DrawLabel(g, "名称（可选）", Theme.Bold(13.5f), Theme.Ink, new RectangleF(36f, 110f, 300f, 22f), StringAlignment.Near);
             if (_titleError != null)
             {
                 DrawLabel(g, _titleError, Theme.Regular(12f), Theme.Danger, new RectangleF(36f, 190f, 548f, 20f), StringAlignment.Near);
@@ -334,14 +334,19 @@ namespace YuTie.UI
             }
 
             DrawLabel(g, "专属快捷键", Theme.Bold(13.5f), Theme.Ink, new RectangleF(36f, 419f, 200f, 22f), StringAlignment.Near);
-            DrawLabel(g, "可选 · 设置后，按下组合键即可直接粘贴", Theme.Regular(12f), Theme.Muted, new RectangleF(200f, 419f, 384f, 22f), StringAlignment.Far);
+            DrawLabel(g, "可选 · 设置后，按下快捷键即可直接填入", Theme.Regular(12f), Theme.Muted, new RectangleF(200f, 419f, 384f, 22f), StringAlignment.Far);
             if (_hotkeyError != null)
             {
                 DrawLabel(g, _hotkeyError, Theme.Regular(12f), Theme.Danger, new RectangleF(36f, 504f, 548f, 21f), StringAlignment.Near);
             }
+            else if (_hotkeyBox.Value != null
+                && (_hotkeyBox.Value.Modifiers & (HotkeySpec.ModControl | HotkeySpec.ModAlt | HotkeySpec.ModWindows)) == 0)
+            {
+                DrawLabel(g, "已绑定单键或 Shift 组合：语贴运行期间，该按键会优先触发这条短语", Theme.Regular(12f), Theme.AccentText, new RectangleF(36f, 504f, 548f, 21f), StringAlignment.Near);
+            }
             else
             {
-                DrawLabel(g, "点击输入框后按下新组合键 · F1–F12 可单独使用，无需修饰键", Theme.Regular(12f), Theme.Secondary, new RectangleF(36f, 504f, 548f, 21f), StringAlignment.Near);
+                DrawLabel(g, "直接按任意非修饰键即可绑定，也可搭配 Ctrl / Alt / Shift / Win", Theme.Regular(12f), Theme.Secondary, new RectangleF(36f, 504f, 548f, 21f), StringAlignment.Near);
             }
 
             DrawLabel(g, "标记颜色", Theme.Bold(13.5f), Theme.Ink, new RectangleF(36f, 540f, 200f, 22f), StringAlignment.Near);
