@@ -204,7 +204,7 @@ namespace YuTie.Services
                 string error;
                 if (!TryRegister(p.Id, p.Hotkey, out error))
                 {
-                    failures.Add(new HotkeyFailure(p.Id, p.Title, p.Hotkey.ToString(), error));
+                    failures.Add(new HotkeyFailure(p.Id, PhraseRules.DisplayName(p), p.Hotkey.ToString(), error));
                 }
             }
             return failures;

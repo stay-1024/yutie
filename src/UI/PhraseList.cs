@@ -458,6 +458,9 @@ namespace YuTie.UI
         private void DrawCard(Graphics g, int index, RectangleF card)
         {
             Phrase phrase = _items[index];
+            string headline;
+            string previewSource;
+            PhraseRules.GetDisplayTexts(phrase, out headline, out previewSource);
             bool hovered = index == _hoverIndex;
             bool focused = Focused && index == _selectedIndex;
             RectangleF shadow = new RectangleF(card.X + 1f, card.Y + 3.5f, card.Width - 2f, card.Height);
@@ -470,7 +473,7 @@ namespace YuTie.UI
             int accent = Math.Max(0, Math.Min(Theme.AccentColors.Length - 1, phrase.Accent));
             RectangleF tile = new RectangleF(card.X + 20f, card.Y + 32f, 54f, 54f);
             Theme.FillRounded(g, tile, 16f, Theme.AccentSoftColors[accent]);
-            string initial = FirstLetter(phrase.Title);
+            string initial = FirstLetter(headline);
             using (StringFormat center = new StringFormat(StringFormat.GenericTypographic))
             {
                 center.Alignment = StringAlignment.Center;
@@ -499,7 +502,7 @@ namespace YuTie.UI
             titleFormat.FormatFlags |= StringFormatFlags.NoWrap;
             using (SolidBrush titleBrush = new SolidBrush(Theme.Ink))
             {
-                g.DrawString(DisplayTitle(phrase.Title), Theme.Bold(17f), titleBrush, new RectangleF(titleLeft, card.Y + 18f, titleWidth, 32f), titleFormat);
+                g.DrawString(headline, Theme.Bold(17f), titleBrush, new RectangleF(titleLeft, card.Y + 18f, titleWidth, 32f), titleFormat);
             }
             titleFormat.Dispose();
 
@@ -512,7 +515,7 @@ namespace YuTie.UI
             previewFormat.FormatFlags = StringFormatFlags.LineLimit;
             using (SolidBrush previewBrush = new SolidBrush(Theme.Secondary))
             {
-                g.DrawString(PreviewText(phrase.Content), Theme.Regular(14f), previewBrush, previewRect, previewFormat);
+                g.DrawString(PreviewText(previewSource), Theme.Regular(14f), previewBrush, previewRect, previewFormat);
             }
             previewFormat.Dispose();
 
@@ -530,7 +533,7 @@ namespace YuTie.UI
 
         private static string FirstLetter(string title)
         {
-            if (string.IsNullOrWhiteSpace(title)) return "未";
+            if (string.IsNullOrWhiteSpace(title)) return "语";
             string trimmed = title.Trim();
             try
             {
@@ -551,13 +554,6 @@ namespace YuTie.UI
             string s = content.Substring(0, length).Replace("\r\n", " ↵ ").Replace("\r", " ↵ ").Replace('\n', ' ').Replace('\t', ' ');
             while (s.IndexOf("  ", StringComparison.Ordinal) >= 0) s = s.Replace("  ", " ");
             return s.Trim();
-        }
-
-        private static string DisplayTitle(string title)
-        {
-            string display = PhraseRules.DisplayTitle(title);
-            if (display.Length <= 200) return display;
-            return display.Substring(0, 200) + "…";
         }
 
         private static void DrawKeycaps(Graphics g, HotkeySpec hotkey, float left, float top, bool active)

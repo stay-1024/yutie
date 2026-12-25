@@ -127,16 +127,38 @@ internal static class CoreTests
         Check("HOTKEY_DUPLICATE_DETECTED", PhraseRules.FindDuplicateHotkey(phrases, valid, "b") == "第一条");
         Check("HOTKEY_SELF_NOT_DUPLICATE", PhraseRules.FindDuplicateHotkey(phrases, valid, "a") == "第二条");
         b.Title = "";
-        Check("HOTKEY_DUPLICATE_UNNAMED_FALLBACK", PhraseRules.FindDuplicateHotkey(phrases, valid, "a") == PhraseRules.UnnamedTitle);
+        b.Content = "第二条短语的正文";
+        Check("HOTKEY_DUPLICATE_UNTITLED_CONTENT_FALLBACK", PhraseRules.FindDuplicateHotkey(phrases, valid, "a") == "第二条短语的正文");
     }
 
     private static void TestOptionalName(string root)
     {
         Check("EMPTY_TITLE_VALID", PhraseRules.ValidateTitle("") == null);
         Check("WHITESPACE_TITLE_VALID", PhraseRules.ValidateTitle("   ") == null);
-        Check("EMPTY_TITLE_DISPLAY_FALLBACK", PhraseRules.DisplayTitle("") == PhraseRules.UnnamedTitle
-            && PhraseRules.DisplayTitle("   ") == PhraseRules.UnnamedTitle);
-        Check("TITLE_TRIM_FOR_DISPLAY", PhraseRules.DisplayTitle("  正常名称  ") == "正常名称");
+        Phrase untitled = new Phrase();
+        untitled.Title = "";
+        untitled.Content = "第一行正文\r\n第二行正文";
+        string headline;
+        string preview;
+        PhraseRules.GetDisplayTexts(untitled, out headline, out preview);
+        Check("UNTITLED_USES_CONTENT_HEADLINE", headline == "第一行正文");
+        Check("UNTITLED_PREVIEW_USES_REMAINING_LINES", preview == "第二行正文");
+        untitled.Title = "   ";
+        PhraseRules.GetDisplayTexts(untitled, out headline, out preview);
+        Check("WHITESPACE_TITLE_USES_CONTENT_HEADLINE", headline == "第一行正文");
+        untitled.Title = "  正常名称  ";
+        PhraseRules.GetDisplayTexts(untitled, out headline, out preview);
+        Check("TITLE_TRIM_FOR_DISPLAY", headline == "正常名称" && preview == "第一行正文\r\n第二行正文");
+        Phrase blankLeadingLines = new Phrase();
+        blankLeadingLines.Title = "";
+        blankLeadingLines.Content = "\r\n  \r\n  第一行  \r\n\r\n第二行";
+        PhraseRules.GetDisplayTexts(blankLeadingLines, out headline, out preview);
+        Check("UNTITLED_SKIPS_BLANK_LEADING_LINES", headline == "第一行" && preview == "第二行");
+        Phrase singleLine = new Phrase();
+        singleLine.Title = "";
+        singleLine.Content = "单行正文";
+        PhraseRules.GetDisplayTexts(singleLine, out headline, out preview);
+        Check("UNTITLED_SINGLE_LINE_HAS_NO_DUPLICATE_PREVIEW", headline == "单行正文" && preview == "");
 
         string dir = Path.Combine(root, "optional-name");
         DataStore store = new DataStore(dir);
@@ -150,6 +172,7 @@ internal static class CoreTests
         AppData data = reloaded.Load(false);
         Check("UNNAMED_PHRASE_ROUND_TRIP", data.Phrases.Count == 1 && data.Phrases[0].Title == ""
             && data.Phrases[0].Content == unnamed.Content);
+        Check("UNTITLED_ROUND_TRIP_DISPLAY", PhraseRules.DisplayName(data.Phrases[0]) == "不需要名称也能保存的短语");
         Check("BARE_KEY_HOTKEY_ROUND_TRIP", data.Phrases[0].Hotkey != null
             && data.Phrases[0].Hotkey.Modifiers == 0
             && data.Phrases[0].Hotkey.VirtualKey == HotkeySpec.VkA);

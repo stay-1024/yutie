@@ -438,7 +438,6 @@ namespace YuTie.UI
                 if (!filterMatch) continue;
                 bool queryMatch = query.Length == 0
                     || (phrase.Title ?? "").IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0
-                    || PhraseRules.DisplayTitle(phrase.Title).IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0
                     || (phrase.Content ?? "").IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0
                     || (phrase.Hotkey != null && phrase.Hotkey.ToString().IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0);
                 if (queryMatch) visible.Add(phrase);
@@ -507,7 +506,7 @@ namespace YuTie.UI
                 if (_startupFailures.Count == 1)
                 {
                     HotkeyFailure failure = _startupFailures[0];
-                    message += "「" + Theme.Ellipsize(PhraseRules.DisplayTitle(failure.Title), 16) + "」的快捷键 " + failure.Hotkey + " 未能生效：可能已被其他程序占用。点击该短语的编辑按钮即可更换。";
+                    message += "「" + Theme.Ellipsize(failure.Title, 16) + "」的快捷键 " + failure.Hotkey + " 未能生效：可能已被其他程序占用。点击该短语的编辑按钮即可更换。";
                 }
                 else
                 {
@@ -645,7 +644,7 @@ namespace YuTie.UI
             _lastDeleted = removed;
             _lastDeletedIndex = index;
             RefreshView();
-            ShowToast("已删除「" + Theme.Ellipsize(PhraseRules.DisplayTitle(removed.Title), 16) + "」", "撤销", ToastTone.Info, 6500);
+            ShowToast("已删除「" + Theme.Ellipsize(PhraseRules.DisplayName(removed), 16) + "」", "撤销", ToastTone.Info, 6500);
         }
 
         private void UndoDelete()
@@ -677,7 +676,7 @@ namespace YuTie.UI
             }
             _lastDeleted = null;
             RefreshView();
-            ShowToast("已恢复「" + Theme.Ellipsize(PhraseRules.DisplayTitle(restored.Title), 16) + "」", null, ToastTone.Success, 2400);
+            ShowToast("已恢复「" + Theme.Ellipsize(PhraseRules.DisplayName(restored), 16) + "」", null, ToastTone.Success, 2400);
         }
 
         private void OpenSettingsFromTray()
@@ -886,7 +885,7 @@ namespace YuTie.UI
             if (phrase == null) return;
             if (TrySetClipboard(phrase.Content))
             {
-                NotifyCopied(phrase.Title);
+                NotifyCopied(PhraseRules.DisplayName(phrase));
             }
             else
             {
@@ -896,7 +895,7 @@ namespace YuTie.UI
 
         private void NotifyCopied(string title)
         {
-            string shortTitle = Theme.Ellipsize(PhraseRules.DisplayTitle(title), 16);
+            string shortTitle = Theme.Ellipsize(title, 16);
             if (Visible) ShowToast("已复制「" + shortTitle + "」到剪贴板", null, ToastTone.Success, 2500);
             else ShowTrayBalloon("已复制短语", "「" + shortTitle + "」已复制到剪贴板，按 Ctrl+V 即可粘贴。", ToolTipIcon.Info);
         }
@@ -924,7 +923,7 @@ namespace YuTie.UI
             }
             if (!_store.Data.Settings.AutoPaste)
             {
-                NotifyCopied(phrase.Title);
+                NotifyCopied(PhraseRules.DisplayName(phrase));
                 return;
             }
 

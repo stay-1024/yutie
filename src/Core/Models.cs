@@ -116,7 +116,6 @@ namespace YuTie.Core
     public static class PhraseRules
     {
         public const int AccentCount = 6;
-        public const string UnnamedTitle = "未命名短语";
 
         public static string ValidateTitle(string title)
         {
@@ -124,9 +123,64 @@ namespace YuTie.Core
             return null;
         }
 
-        public static string DisplayTitle(string title)
+        /// <summary>
+        /// Returns the headline and the remaining preview text used by the phrase list.
+        /// A named phrase uses its name as the headline. Without a name, the first non-empty
+        /// content line becomes the headline so the list never shows a generic placeholder.
+        /// </summary>
+        public static void GetDisplayTexts(Phrase phrase, out string headline, out string previewSource)
         {
-            return string.IsNullOrWhiteSpace(title) ? UnnamedTitle : title.Trim();
+            headline = "";
+            previewSource = "";
+            if (phrase == null) return;
+            string title = (phrase.Title ?? "").Trim();
+            if (title.Length > 0)
+            {
+                headline = LimitText(title, 200);
+                previewSource = phrase.Content ?? "";
+                return;
+            }
+            GetContentHeadline(phrase.Content, out headline, out previewSource);
+        }
+
+        public static string DisplayName(Phrase phrase)
+        {
+            string headline;
+            string preview;
+            GetDisplayTexts(phrase, out headline, out preview);
+            return headline;
+        }
+
+        private static void GetContentHeadline(string content, out string headline, out string previewSource)
+        {
+            headline = "";
+            previewSource = "";
+            if (string.IsNullOrEmpty(content)) return;
+            int lineStart = 0;
+            while (lineStart < content.Length)
+            {
+                int lineEnd = lineStart;
+                while (lineEnd < content.Length && content[lineEnd] != '\r' && content[lineEnd] != '\n') lineEnd++;
+                string line = content.Substring(lineStart, lineEnd - lineStart).Trim();
+                if (line.Length > 0)
+                {
+                    headline = LimitText(line, 200);
+                    int restStart = lineEnd;
+                    while (restStart < content.Length && (content[restStart] == '\r' || content[restStart] == '\n')) restStart++;
+                    int restLength = Math.Min(content.Length - restStart, 1000);
+                    if (restLength > 0) previewSource = content.Substring(restStart, restLength);
+                    return;
+                }
+                if (lineEnd >= content.Length) return;
+                lineStart = lineEnd;
+                while (lineStart < content.Length && (content[lineStart] == '\r' || content[lineStart] == '\n')) lineStart++;
+            }
+        }
+
+        private static string LimitText(string text, int maxLength)
+        {
+            if (text.Length <= maxLength) return text;
+            return text.Substring(0, maxLength - 1) + "…";
         }
 
         public static string ValidateContent(string content)
@@ -142,7 +196,7 @@ namespace YuTie.Core
             {
                 if (phrase == null || phrase.Hotkey == null) continue;
                 if (excludePhraseId != null && string.Equals(phrase.Id, excludePhraseId, StringComparison.Ordinal)) continue;
-                if (hotkey.Equals(phrase.Hotkey)) return DisplayTitle(phrase.Title);
+                if (hotkey.Equals(phrase.Hotkey)) return DisplayName(phrase);
             }
             return null;
         }
