@@ -6,8 +6,8 @@
 
 ## 下载
 
-- 推荐下载完整压缩包：[YuTie-v1.1.0-win.zip](https://github.com/2761478155/yutie/releases/latest/download/YuTie-v1.1.0-win.zip)（内含 `YuTie.exe` 和中文使用说明）
-- 直接下载可执行文件：[YuTie.exe](https://github.com/2761478155/yutie/releases/latest/download/YuTie.exe)
+- 推荐下载完整压缩包：[YuTie-v1.1.0-win.zip](https://github.com/stay-1024/yutie/releases/latest/download/YuTie-v1.1.0-win.zip)（内含 `YuTie.exe` 和中文使用说明）
+- 直接下载可执行文件：[YuTie.exe](https://github.com/stay-1024/yutie/releases/latest/download/YuTie.exe)
 - 当前版本：`v1.1.0`，许可证：[MIT](LICENSE)
 
 如果 Windows 提示文件来自未知发布者：这是因为本项目没有购买商业代码签名证书。请只从本仓库的 Releases 页面下载，并在确认来源后选择「仍要运行」。
