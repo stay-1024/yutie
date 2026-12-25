@@ -24,6 +24,7 @@ if (Test-Path -LiteralPath $testRoot) {
 $bin = Join-Path $testRoot 'bin'
 $shots = Join-Path $testRoot 'shots'
 New-Item -ItemType Directory -Force -Path $bin, $shots | Out-Null
+$env:YUTIE_CONFIG_DIR = Join-Path $testRoot 'config'
 
 $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 if (-not (Test-Path -LiteralPath $csc)) { throw "csc.exe not found: $csc" }
@@ -74,7 +75,7 @@ Write-Host "`n=== End-to-end: click-to-paste, copy, per-phrase hotkeys ==="
 & (Join-Path $bin 'UiDriver.exe') paste $app (Join-Path $bin 'ChatSim.exe') $uiData (Join-Path $testRoot 'chat-state.txt') $shots $contentFile
 if ($LASTEXITCODE -ne 0) { throw 'Paste scenario failed.' }
 
-Write-Host "`n=== Settings and existing-phrase editor screens ==="
+Write-Host "`n=== Settings, save location, tray minimize, close button ==="
 & (Join-Path $bin 'UiDriver.exe') settings $app (Join-Path $testRoot 'settings-data') $shots
 if ($LASTEXITCODE -ne 0) { throw 'Settings scenario failed.' }
 

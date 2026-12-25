@@ -18,10 +18,10 @@ namespace YuTie
     {
         private readonly MainForm _form;
 
-        public YuTieContext(string dataDirectory)
+        public YuTieContext(string dataDirectory, string configDirectory)
         {
             DataStore store = new DataStore(dataDirectory);
-            _form = new MainForm(store);
+            _form = new MainForm(store, configDirectory);
             // Create the window handle on the UI thread so a second instance can post a show request.
             IntPtr handle = _form.Handle;
             _form.FormClosed += delegate { ExitThread(); };
@@ -68,9 +68,12 @@ namespace YuTie
             try { NativeMethods.SetProcessDPIAware(); }
             catch { }
 
-            string dataDirectory = DataStore.ResolveDataDirectory(args);
+            string configDirectory = DataStore.ResolveConfigDirectory(args);
+            string dataDirectory = DataStore.ResolveDataDirectory(args, configDirectory);
             bool startMinimized = HasFlag(args, "--minimized");
-            string instanceKey = ShortHash(dataDirectory.ToLowerInvariant());
+            // The configuration folder is stable even after the user moves phrases.json to a new
+            // folder, so a second launch still reaches the already-running instance.
+            string instanceKey = ShortHash(configDirectory.ToLowerInvariant());
             string mutexName = @"Local\YuTie.Instance." + instanceKey;
             string eventName = @"Local\YuTie.Show." + instanceKey;
 
@@ -84,7 +87,7 @@ namespace YuTie
                 }
                 using (EventWaitHandle showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, eventName))
                 {
-                    YuTieContext context = new YuTieContext(dataDirectory);
+                    YuTieContext context = new YuTieContext(dataDirectory, configDirectory);
                     Thread listener = new Thread(delegate()
                     {
                         while (true)

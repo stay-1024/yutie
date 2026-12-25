@@ -20,19 +20,121 @@ namespace YuTie.Core
         public DataStore(string directoryPath)
         {
             if (string.IsNullOrWhiteSpace(directoryPath)) throw new ArgumentException("directoryPath");
-            DirectoryPath = Path.GetFullPath(directoryPath);
-            FilePath = Path.Combine(DirectoryPath, "phrases.json");
-            BackupPath = FilePath + ".bak";
+            SetDirectory(directoryPath);
             Data = new AppData();
+        }
+
+        /// <summary>
+        /// The folder that holds the small data-location pointer when the user moves phrases.json.
+        /// It is separate from the phrases folder so its own location never moves with the data.
+        /// </summary>
+        public static string ResolveConfigDirectory(string[] args)
+        {
+            string fromArgs = GetOptionValue(args, "--config-dir=");
+            if (!string.IsNullOrWhiteSpace(fromArgs)) return NormalizeDirectoryPath(fromArgs);
+            string fromEnvironment = Environment.GetEnvironmentVariable("YUTIE_CONFIG_DIR");
+            if (!string.IsNullOrWhiteSpace(fromEnvironment)) return NormalizeDirectoryPath(fromEnvironment);
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "YuTie");
         }
 
         public static string ResolveDataDirectory(string[] args)
         {
+            return ResolveDataDirectory(args, ResolveConfigDirectory(args));
+        }
+
+        public static string ResolveDataDirectory(string[] args, string configDirectory)
+        {
             string fromArgs = GetOptionValue(args, "--data-dir=");
-            if (!string.IsNullOrWhiteSpace(fromArgs)) return Path.GetFullPath(fromArgs.Trim().Trim('"'));
+            if (!string.IsNullOrWhiteSpace(fromArgs)) return NormalizeDirectoryPath(fromArgs);
             string fromEnvironment = Environment.GetEnvironmentVariable("YUTIE_DATA_DIR");
-            if (!string.IsNullOrWhiteSpace(fromEnvironment)) return Path.GetFullPath(fromEnvironment.Trim().Trim('"'));
-            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "YuTie");
+            if (!string.IsNullOrWhiteSpace(fromEnvironment)) return NormalizeDirectoryPath(fromEnvironment);
+            string configured = ReadConfiguredDataDirectory(configDirectory);
+            if (!string.IsNullOrWhiteSpace(configured)) return configured;
+            return NormalizeDirectoryPath(configDirectory);
+        }
+
+        public static string NormalizeDirectoryPath(string directoryPath)
+        {
+            if (string.IsNullOrWhiteSpace(directoryPath)) throw new ArgumentException("保存位置不能为空。", "directoryPath");
+            string fullPath = Path.GetFullPath(directoryPath.Trim().Trim('"'));
+            string root = Path.GetPathRoot(fullPath);
+            int rootLength = string.IsNullOrEmpty(root) ? 0 : root.Length;
+            while (fullPath.Length > rootLength
+                && (fullPath[fullPath.Length - 1] == Path.DirectorySeparatorChar
+                    || fullPath[fullPath.Length - 1] == Path.AltDirectorySeparatorChar))
+            {
+                fullPath = fullPath.Substring(0, fullPath.Length - 1);
+            }
+            return fullPath;
+        }
+
+        public static string GetLocationPointerPath(string configDirectory)
+        {
+            return Path.Combine(configDirectory, "data-location.txt");
+        }
+
+        public static string ReadConfiguredDataDirectory(string configDirectory)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(configDirectory)) return null;
+                string pointerPath = GetLocationPointerPath(configDirectory);
+                if (!File.Exists(pointerPath)) return null;
+                string text = File.ReadAllText(pointerPath, Encoding.UTF8).Trim();
+                if (text.Length == 0) return null;
+                return NormalizeDirectoryPath(text);
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        public static void SaveConfiguredDataDirectory(string configDirectory, string dataDirectory)
+        {
+            if (string.IsNullOrWhiteSpace(configDirectory)) throw new ArgumentException("configDirectory");
+            string normalized = NormalizeDirectoryPath(dataDirectory);
+            Directory.CreateDirectory(configDirectory);
+            string pointerPath = GetLocationPointerPath(configDirectory);
+            string tempPath = pointerPath + ".tmp";
+            File.WriteAllText(tempPath, normalized, new UTF8Encoding(false));
+            try
+            {
+                if (File.Exists(pointerPath))
+                {
+                    File.Replace(tempPath, pointerPath, pointerPath + ".bak", true);
+                }
+                else
+                {
+                    File.Move(tempPath, pointerPath);
+                }
+            }
+            catch (IOException)
+            {
+                File.Copy(tempPath, pointerPath, true);
+                File.Delete(tempPath);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                File.Copy(tempPath, pointerPath, true);
+                File.Delete(tempPath);
+            }
+        }
+
+        /// <summary>
+        /// Moves the persistence paths only. The caller is responsible for saving the in-memory data
+        /// and for restoring the previous directory if that save fails.
+        /// </summary>
+        public void ChangeDirectory(string directoryPath)
+        {
+            SetDirectory(directoryPath);
+        }
+
+        private void SetDirectory(string directoryPath)
+        {
+            DirectoryPath = NormalizeDirectoryPath(directoryPath);
+            FilePath = Path.Combine(DirectoryPath, "phrases.json");
+            BackupPath = FilePath + ".bak";
         }
 
         public static string GetOptionValue(string[] args, string prefix)

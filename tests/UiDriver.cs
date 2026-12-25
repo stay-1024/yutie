@@ -142,7 +142,7 @@ internal static class UiDriver
                 Check("TOP_MOST_INITIAL", IsTopMost(main));
 
                 // New phrase (rightmost header button). The coordinates are relative to the borderless window.
-                ClickRelative(main, 1002, 59);
+                ClickRelative(main, 934, 59);
                 IntPtr dialog = WaitForWindow(app.Id, "新建短语", 5000);
                 if (dialog == IntPtr.Zero) throw new Exception("new phrase dialog not found");
                 Thread.Sleep(450);
@@ -181,10 +181,10 @@ internal static class UiDriver
                 SaveShot(main, Path.Combine(shotDir, "main-after-save.png"));
 
                 bool before = IsTopMost(main);
-                ClickRelative(main, 872, 59);
+                ClickRelative(main, 800, 59);
                 Thread.Sleep(350);
                 bool after = IsTopMost(main);
-                ClickRelative(main, 872, 59);
+                ClickRelative(main, 800, 59);
                 Thread.Sleep(350);
                 bool restored = IsTopMost(main);
                 Check("TOP_MOST_TOGGLE_OFF", before && !after && restored);
@@ -199,7 +199,7 @@ internal static class UiDriver
                 Check("JSON_IS_LARGE_ENOUGH_FOR_LONG_CONTENT", json.Length > longContent.Length + 1000);
 
                 // A second phrase leaves the optional title empty and binds a bare single key.
-                ClickRelative(main, 1002, 59);
+                ClickRelative(main, 934, 59);
                 IntPtr unnamedDialog = WaitForWindow(app.Id, "新建短语", 5000);
                 if (unnamedDialog == IntPtr.Zero) throw new Exception("second new phrase dialog not found");
                 Thread.Sleep(450);
@@ -340,10 +340,10 @@ internal static class UiDriver
                         // The new phrase is also reachable from the list and from the second hotkey.
                         ClickRelative(main, 700, 110);
                         Thread.Sleep(350);
-                        ClickRelative(main, 872, 59);
+                        ClickRelative(main, 800, 59);
                         Thread.Sleep(400);
                         Check("TOP_MOST_OFF", !IsTopMost(main));
-                        ClickRelative(main, 872, 59);
+                        ClickRelative(main, 800, 59);
                         Thread.Sleep(400);
                         Check("TOP_MOST_ON_AGAIN", IsTopMost(main));
                         SaveShot(main, Path.Combine(shotDir, "e2e-main-final.png"));
@@ -369,8 +369,16 @@ internal static class UiDriver
         string exe = Path.GetFullPath(args[1]);
         string dataDir = Path.GetFullPath(args[2]);
         string shotDir = Path.GetFullPath(args[3]);
+        string configDir = Environment.GetEnvironmentVariable("YUTIE_CONFIG_DIR");
+        if (string.IsNullOrWhiteSpace(configDir)) throw new Exception("YUTIE_CONFIG_DIR is required for the settings scenario");
+        configDir = Path.GetFullPath(configDir.Trim());
+        string movedDir = dataDir + "-moved";
+        if (Directory.Exists(movedDir)) Directory.Delete(movedDir, true);
         Directory.CreateDirectory(dataDir);
         Directory.CreateDirectory(shotDir);
+        string pointerPath = Path.Combine(configDir, "data-location.txt");
+        if (File.Exists(pointerPath)) File.Delete(pointerPath);
+
         using (Process app = StartProcess(exe, "--data-dir=\"" + dataDir + "\""))
         {
             try
@@ -379,16 +387,6 @@ internal static class UiDriver
                 if (main == IntPtr.Zero) throw new Exception("main window not found");
                 SetWindowPos(main, IntPtr.Zero, 40, 20, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
                 Thread.Sleep(1500);
-
-                ClickRelative(main, 120, 700);
-                IntPtr settings = WaitForWindow(app.Id, "设置 - 语贴", 4000);
-                Check("SETTINGS_OPENS", settings != IntPtr.Zero);
-                if (settings == IntPtr.Zero) throw new Exception("settings dialog not found");
-                Thread.Sleep(450);
-                SaveShot(settings, Path.Combine(shotDir, "settings.png"));
-                ClickRelative(settings, 362, 627);
-                Thread.Sleep(600);
-                Check("SETTINGS_CLOSES", WaitForWindow(app.Id, "设置 - 语贴", 400) == IntPtr.Zero);
 
                 ClickRelative(main, 990, 270);
                 IntPtr editor = WaitForWindow(app.Id, "编辑短语 - 语贴", 4000);
@@ -401,11 +399,96 @@ internal static class UiDriver
                     Thread.Sleep(500);
                     Check("EDITOR_ESCAPE_CLOSES", WaitForWindow(app.Id, "编辑短语 - 语贴", 400) == IntPtr.Zero);
                 }
-                Console.WriteLine("SETTINGS_SCENARIO_DONE");
+
+                // The top-right minimize button hides the window but keeps hotkeys alive. Launching
+                // the executable again should signal the existing instance and show it again.
+                ClickRelative(main, 1038, 59);
+                Thread.Sleep(450);
+                Check("MINIMIZE_BUTTON_HIDES", !IsWindowVisible(main));
+                Check("MINIMIZE_KEEPS_PROCESS", !app.HasExited);
+                using (Process second = StartProcess(exe, "--data-dir=\"" + dataDir + "\""))
+                {
+                    bool secondExited = second.WaitForExit(4000);
+                    Check("SECOND_LAUNCH_SIGNALS_EXISTING", secondExited);
+                    KillProcess(second);
+                }
+                Check("SECOND_LAUNCH_RESTORES_MAIN", WaitForVisibility(main, true, 4000));
+                if (!IsWindowVisible(main)) throw new Exception("main window was not restored after second launch");
+
+                ClickRelative(main, 120, 700);
+                IntPtr settings = WaitForWindow(app.Id, "设置 - 语贴", 4000);
+                Check("SETTINGS_OPENS", settings != IntPtr.Zero);
+                if (settings == IntPtr.Zero) throw new Exception("settings dialog not found");
+                Thread.Sleep(450);
+                SaveShot(settings, Path.Combine(shotDir, "settings.png"));
+
+                // Type a new folder in the location field and save. The existing phrases must be
+                // written there, and the old file must remain untouched as a fallback.
+                ClickRelative(settings, 180, 539);
+                Thread.Sleep(200);
+                SetClipboardText(movedDir);
+                SendCombo(true, false, false, VK_A);
+                Thread.Sleep(80);
+                SendCombo(true, false, false, VK_V);
+                Thread.Sleep(300);
+                SaveShot(settings, Path.Combine(shotDir, "settings-location-entered.png"));
+
+                ClickRelative(settings, 491, 665);
+                Thread.Sleep(1500);
+                Check("SETTINGS_SAVES_LOCATION", WaitForWindow(app.Id, "设置 - 语贴", 500) == IntPtr.Zero);
+                Check("LOCATION_POINTER_WRITTEN", File.Exists(pointerPath)
+                    && string.Equals(ReadText(pointerPath).Trim(), movedDir.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase));
+                Check("MOVED_JSON_CREATED", File.Exists(Path.Combine(movedDir, "phrases.json")));
+                Check("ORIGINAL_JSON_RETAINED", File.Exists(Path.Combine(dataDir, "phrases.json")));
+                SaveShot(main, Path.Combine(shotDir, "settings-main-after-move.png"));
             }
             finally
             {
                 KillProcess(app);
+            }
+        }
+
+        // Relaunch without --data-dir. The pointer file in YUTIE_CONFIG_DIR must select movedDir.
+        using (Process app2 = StartProcess(exe, ""))
+        {
+            try
+            {
+                IntPtr main = WaitForMainWindow(app2, 9000);
+                if (main == IntPtr.Zero) throw new Exception("main window not found after location restart");
+                SetWindowPos(main, IntPtr.Zero, 40, 20, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+                Thread.Sleep(1500);
+
+                // Toggling pin writes topMost=false to the active data file and proves which file
+                // the restarted instance is using.
+                ClickRelative(main, 800, 59);
+                Thread.Sleep(500);
+                string movedJson = ReadText(Path.Combine(movedDir, "phrases.json"));
+                string oldJson = ReadText(Path.Combine(dataDir, "phrases.json"));
+                Check("RESTART_USES_MOVED_LOCATION", movedJson.Contains("\"topMost\":false"));
+                Check("RESTART_DOES_NOT_TOUCH_OLD_LOCATION", oldJson.Contains("\"topMost\":true"));
+                SaveShot(main, Path.Combine(shotDir, "settings-restarted.png"));
+
+                ClickRelative(main, 120, 700);
+                IntPtr settings2 = WaitForWindow(app2.Id, "设置 - 语贴", 4000);
+                Check("SETTINGS_REOPENS_AFTER_MOVE", settings2 != IntPtr.Zero);
+                if (settings2 != IntPtr.Zero)
+                {
+                    Thread.Sleep(450);
+                    SaveShot(settings2, Path.Combine(shotDir, "settings-after-move.png"));
+                    ClickRelative(settings2, 362, 665);
+                    Thread.Sleep(500);
+                    Check("SETTINGS_CLOSES", WaitForWindow(app2.Id, "设置 - 语贴", 400) == IntPtr.Zero);
+                }
+
+                // The top-right X must exit the process directly, regardless of tray settings.
+                ClickRelative(main, 1078, 59);
+                bool exited = app2.WaitForExit(4000);
+                Check("CLOSE_X_EXITS_DIRECTLY", exited);
+                Console.WriteLine("SETTINGS_SCENARIO_DONE");
+            }
+            finally
+            {
+                KillProcess(app2);
             }
         }
         return _failures == 0 ? 0 : 1;
@@ -445,6 +528,17 @@ internal static class UiDriver
             Thread.Sleep(80);
         }
         return IntPtr.Zero;
+    }
+
+    private static bool WaitForVisibility(IntPtr hWnd, bool visible, int timeoutMs)
+    {
+        long deadline = Environment.TickCount + timeoutMs;
+        while (Environment.TickCount < deadline)
+        {
+            if (IsWindowVisible(hWnd) == visible) return true;
+            Thread.Sleep(100);
+        }
+        return IsWindowVisible(hWnd) == visible;
     }
 
     private static IntPtr WaitForWindow(int processId, string titlePart, int timeoutMs)

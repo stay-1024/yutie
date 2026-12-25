@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
@@ -30,6 +31,7 @@ namespace YuTie.UI
         public const int ContentWidth = 792;
 
         private readonly DataStore _store;
+        private readonly string _configDirectory;
         private readonly HotkeyManager _hotkeys;
         private readonly ForegroundTracker _foregroundTracker;
         private readonly ToolTip _toolTip;
@@ -43,6 +45,8 @@ namespace YuTie.UI
 
         private UiButton _newButton;
         private UiButton _pinButton;
+        private UiButton _minimizeButton;
+        private UiButton _closeButton;
         private UiButton _settingsButton;
         private UiButton _emptyActionButton;
         private NavButton _navAll;
@@ -55,6 +59,7 @@ namespace YuTie.UI
         private FilterMode _filter = FilterMode.All;
         private int _visibleCount;
         private bool _trayHintShown;
+        private bool _trayHintShownThisSession;
         private bool _allowExit;
         private bool _editorOpen;
         private bool _settingsOpen;
@@ -70,9 +75,10 @@ namespace YuTie.UI
         private Phrase _lastDeleted;
         private int _lastDeletedIndex;
 
-        public MainForm(DataStore store)
+        public MainForm(DataStore store, string configDirectory)
         {
             _store = store;
+            _configDirectory = DataStore.NormalizeDirectoryPath(configDirectory);
             _store.Load(true);
 
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer
@@ -144,7 +150,7 @@ namespace YuTie.UI
             _newButton.IconSize = 18;
             _newButton.IconGap = 6;
             _newButton.CornerRadius = 13;
-            _newButton.SetBounds(WindowWidth - 44 - 148, 36, 148, 46);
+            _newButton.SetBounds(860, 36, 148, 46);
             _newButton.TabIndex = 3;
             _newButton.AccessibleName = "新建短语";
             _newButton.Click += delegate { OpenNewEditor(); };
@@ -157,10 +163,44 @@ namespace YuTie.UI
             _pinButton.IconSize = 17;
             _pinButton.IconGap = 6;
             _pinButton.CornerRadius = 13;
-            _pinButton.SetBounds(WindowWidth - 44 - 148 - 12 - 96, 36, 96, 46);
+            _pinButton.SetBounds(752, 36, 96, 46);
             _pinButton.TabIndex = 2;
             _pinButton.Click += delegate { ToggleTopMost(); };
             Controls.Add(_pinButton);
+
+            _minimizeButton = new UiButton();
+            _minimizeButton.BackColor = Theme.MainBg;
+            _minimizeButton.Icon = IconKind.Minimize;
+            _minimizeButton.IconSize = 17;
+            _minimizeButton.FillColor = Color.Transparent;
+            _minimizeButton.HoverFillColor = Theme.HoverBg;
+            _minimizeButton.PressedFillColor = Color.FromArgb(236, 230, 217);
+            _minimizeButton.HoverTextColor = Theme.Ink;
+            _minimizeButton.TextColor = Theme.Secondary;
+            _minimizeButton.CornerRadius = 10;
+            _minimizeButton.SetBounds(1020, 41, 36, 36);
+            _minimizeButton.TabIndex = 8;
+            _minimizeButton.AccessibleName = "最小化到系统托盘";
+            _minimizeButton.Click += delegate { HideMainWindowToTray(); };
+            Controls.Add(_minimizeButton);
+            _toolTip.SetToolTip(_minimizeButton, "最小化到系统托盘（继续响应快捷键）");
+
+            _closeButton = new UiButton();
+            _closeButton.BackColor = Theme.MainBg;
+            _closeButton.Icon = IconKind.Close;
+            _closeButton.IconSize = 16;
+            _closeButton.FillColor = Color.Transparent;
+            _closeButton.HoverFillColor = Theme.DangerSoft;
+            _closeButton.PressedFillColor = Color.FromArgb(246, 208, 203);
+            _closeButton.HoverTextColor = Theme.Danger;
+            _closeButton.TextColor = Theme.Secondary;
+            _closeButton.CornerRadius = 10;
+            _closeButton.SetBounds(1060, 41, 36, 36);
+            _closeButton.TabIndex = 9;
+            _closeButton.AccessibleName = "退出语贴";
+            _closeButton.Click += delegate { ExitFromWindowButton(); };
+            Controls.Add(_closeButton);
+            _toolTip.SetToolTip(_closeButton, "退出语贴");
 
             _navAll = CreateNavButton("全部短语", IconKind.Grid, 148, 0, FilterMode.All);
             _navBound = CreateNavButton("已绑定", IconKind.Key, 200, 1, FilterMode.Bound);
@@ -456,6 +496,9 @@ namespace YuTie.UI
         private void OnStartupTimerTick(object sender, EventArgs e)
         {
             _startupTimer.Stop();
+            // Re-announce the icon once the message loop is running. This also covers a
+            // --minimized start, where the main form is never shown.
+            EnsureTrayIconVisible();
             string message = "";
             if (!string.IsNullOrEmpty(_store.LoadWarning)) message += _store.LoadWarning;
             if (_startupFailures != null && _startupFailures.Count > 0)
@@ -652,7 +695,7 @@ namespace YuTie.UI
             try
             {
                 bool autoStart = AutoStartManager.IsEnabled();
-                using (SettingsDialog dialog = new SettingsDialog(_store.Data.Settings, autoStart, CommitSettings))
+                using (SettingsDialog dialog = new SettingsDialog(_store.Data.Settings, autoStart, _store.DirectoryPath, CommitSettings))
                 {
                     dialog.ShowDialog(this);
                 }
@@ -666,28 +709,84 @@ namespace YuTie.UI
             }
         }
 
-        private CommitResult CommitSettings(AppSettings updated, bool autoStartEnabled)
+        private CommitResult CommitSettings(AppSettings updated, bool autoStartEnabled, string selectedDirectory)
         {
             AppSettings before = _store.Data.Settings.Clone();
             bool oldAutoStart = AutoStartManager.IsEnabled();
             updated.TrayHintShown = before.TrayHintShown;
+            string oldDirectory = _store.DirectoryPath;
+            string newDirectory;
             try
             {
-                if (autoStartEnabled != oldAutoStart) AutoStartManager.SetEnabled(autoStartEnabled);
+                newDirectory = DataStore.NormalizeDirectoryPath(selectedDirectory);
+            }
+            catch (Exception ex)
+            {
+                return CommitResult.FailGeneral("保存位置无效：" + ex.Message);
+            }
+            bool changingDirectory = !string.Equals(oldDirectory, newDirectory, StringComparison.OrdinalIgnoreCase);
+            bool autoStartChanged = autoStartEnabled != oldAutoStart;
+            if (autoStartChanged)
+            {
+                try { AutoStartManager.SetEnabled(autoStartEnabled); }
+                catch (Exception ex) { return CommitResult.FailGeneral("开机启动设置失败：" + ex.Message); }
+            }
+            if (changingDirectory)
+            {
+                try
+                {
+                    Directory.CreateDirectory(newDirectory);
+                }
+                catch (Exception ex)
+                {
+                    RestoreAutoStartAfterFailure(autoStartChanged, oldAutoStart);
+                    return CommitResult.FailGeneral("无法使用所选保存位置：" + ex.Message);
+                }
+                _store.ChangeDirectory(newDirectory);
                 _store.Data.Settings = updated.Clone();
+                try
+                {
+                    _store.Save();
+                }
+                catch (Exception ex)
+                {
+                    _store.ChangeDirectory(oldDirectory);
+                    _store.Data.Settings = before;
+                    RestoreAutoStartAfterFailure(autoStartChanged, oldAutoStart);
+                    return CommitResult.FailGeneral("无法保存到所选位置：" + ex.Message);
+                }
+                try
+                {
+                    DataStore.SaveConfiguredDataDirectory(_configDirectory, newDirectory);
+                }
+                catch (Exception ex)
+                {
+                    _store.ChangeDirectory(oldDirectory);
+                    _store.Data.Settings = before;
+                    RestoreAutoStartAfterFailure(autoStartChanged, oldAutoStart);
+                    return CommitResult.FailGeneral("短语已写入新位置，但无法记住保存位置，已保留原位置：" + ex.Message);
+                }
+                return CommitResult.Ok();
+            }
+            _store.Data.Settings = updated.Clone();
+            try
+            {
                 _store.Save();
             }
             catch (Exception ex)
             {
                 _store.Data.Settings = before;
-                if (autoStartEnabled != oldAutoStart)
-                {
-                    try { AutoStartManager.SetEnabled(oldAutoStart); }
-                    catch { }
-                }
+                RestoreAutoStartAfterFailure(autoStartChanged, oldAutoStart);
                 return CommitResult.FailGeneral("设置保存失败：" + ex.Message);
             }
             return CommitResult.Ok();
+        }
+
+        private static void RestoreAutoStartAfterFailure(bool changed, bool oldAutoStart)
+        {
+            if (!changed) return;
+            try { AutoStartManager.SetEnabled(oldAutoStart); }
+            catch { }
         }
 
         private void ToggleAutoStartFromTray()
@@ -714,6 +813,36 @@ namespace YuTie.UI
             _allowExit = true;
             CancelPendingPaste();
             Close();
+        }
+
+        private void ExitFromWindowButton()
+        {
+            if (_editorOpen || _settingsOpen) return;
+            _allowExit = true;
+            CancelPendingPaste();
+            _toast.HideToast();
+            Close();
+        }
+
+        private void HideMainWindowToTray()
+        {
+            if (_editorOpen || _settingsOpen) return;
+            CancelPendingPaste();
+            Hide();
+            _toast.HideToast();
+            EnsureTrayIconVisible();
+            if (_trayHintShownThisSession) return;
+            _trayHintShownThisSession = true;
+            if (!_trayHintShown)
+            {
+                _trayHintShown = true;
+                _store.Data.Settings.TrayHintShown = true;
+                try { _store.Save(); }
+                catch { }
+            }
+            ShowTrayBalloon("语贴已最小化到系统托盘",
+                "点击任务栏通知区域里的语贴图标可恢复或退出；如果没有看到，请点击任务栏右下角的 ^ 展开隐藏图标。",
+                ToolTipIcon.Info);
         }
 
         private Phrase FindPhrase(string id)
@@ -940,6 +1069,23 @@ namespace YuTie.UI
             _trayIcon.ShowBalloonTip(4500, title, text ?? "", icon);
         }
 
+        private void EnsureTrayIconVisible()
+        {
+            if (_trayIcon == null) return;
+            try
+            {
+                _trayIcon.Icon = _trayIconImage;
+                _trayIcon.ContextMenuStrip = _trayMenu;
+                if (_trayIcon.Visible) _trayIcon.Visible = false;
+                _trayIcon.Visible = true;
+            }
+            catch
+            {
+                // The notification area can be temporarily unavailable; the main window and its
+                // direct close button remain usable.
+            }
+        }
+
         protected override void OnMouseDown(MouseEventArgs e)
         {
             if (e.Button == MouseButtons.Left) Theme.BeginDrag(this);
@@ -985,17 +1131,7 @@ namespace YuTie.UI
             if (!_allowExit && e.CloseReason == CloseReason.UserClosing && _store.Data.Settings.MinimizeToTray)
             {
                 e.Cancel = true;
-                CancelPendingPaste();
-                Hide();
-                _toast.HideToast();
-                if (!_trayHintShown)
-                {
-                    _trayHintShown = true;
-                    _store.Data.Settings.TrayHintShown = true;
-                    try { _store.Save(); }
-                    catch { }
-                    ShowTrayBalloon("语贴仍在后台运行", "按下短语的专属快捷键即可直接粘贴。右键点击托盘图标可打开设置或退出语贴。", ToolTipIcon.Info);
-                }
+                HideMainWindowToTray();
                 return;
             }
             base.OnFormClosing(e);
@@ -1062,7 +1198,7 @@ namespace YuTie.UI
             else if (active >= bound) status = bound.ToString() + " 条快捷键正在生效";
             else status = active.ToString() + " / " + bound.ToString() + " 条快捷键正在生效";
             DrawLabel(g, status, Theme.Regular(12.5f), Color.FromArgb(196, 222, 214), new RectangleF(31f, top + 42f, 180f, 23f), StringAlignment.Near);
-            string hint = _store.Data.Settings.AutoPaste ? "关闭窗口后仍在后台运行" : "当前模式：仅复制到剪贴板";
+            string hint = _store.Data.Settings.AutoPaste ? "最小化到托盘后仍响应快捷键" : "当前模式：仅复制到剪贴板";
             DrawLabel(g, hint, Theme.Regular(11.5f), Theme.SideFaint, new RectangleF(31f, top + 69f, 180f, 21f), StringAlignment.Near);
         }
 

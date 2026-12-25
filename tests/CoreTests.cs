@@ -17,6 +17,7 @@ internal static class CoreTests
             TestLimits(root);
             TestHotkeyRules();
             TestOptionalName(root);
+            TestLocationResolution(root);
             TestLegacyTopMostDefault(root);
             TestBackupRecovery(root);
             TestSeededFirstRun(root);
@@ -168,6 +169,53 @@ internal static class CoreTests
         DataStore reloaded = new DataStore(dir);
         reloaded.Load(false);
         Check("EXPLICIT_TOP_MOST_FALSE_SURVIVES", reloaded.Data.Settings.TopMost == false);
+    }
+
+    private static void TestLocationResolution(string root)
+    {
+        string configDir = Path.Combine(root, "location-config");
+        string dataDirA = Path.Combine(root, "location-data-a");
+        string dataDirB = Path.Combine(root, "location-data-b");
+        string[] noArgs = new string[0];
+
+        Check("CONFIG_DIR_FROM_ARGUMENT",
+            string.Equals(DataStore.ResolveConfigDirectory(new[] { "--config-dir=" + configDir }),
+                DataStore.NormalizeDirectoryPath(configDir), StringComparison.OrdinalIgnoreCase));
+        Check("LOCATION_DEFAULT_IS_CONFIG_DIR",
+            string.Equals(DataStore.ResolveDataDirectory(noArgs, configDir),
+                DataStore.NormalizeDirectoryPath(configDir), StringComparison.OrdinalIgnoreCase));
+
+        DataStore.SaveConfiguredDataDirectory(configDir, dataDirA);
+        Check("LOCATION_POINTER_FILE_EXISTS", File.Exists(DataStore.GetLocationPointerPath(configDir)));
+        Check("LOCATION_POINTER_READ",
+            string.Equals(DataStore.ResolveDataDirectory(noArgs, configDir),
+                DataStore.NormalizeDirectoryPath(dataDirA), StringComparison.OrdinalIgnoreCase));
+        DataStore.SaveConfiguredDataDirectory(configDir, dataDirB);
+        Check("LOCATION_POINTER_CAN_UPDATE_TWICE",
+            string.Equals(DataStore.ResolveDataDirectory(noArgs, configDir),
+                DataStore.NormalizeDirectoryPath(dataDirB), StringComparison.OrdinalIgnoreCase));
+        DataStore.SaveConfiguredDataDirectory(configDir, dataDirA);
+        Check("LOCATION_POINTER_CAN_REVERT",
+            string.Equals(DataStore.ResolveDataDirectory(noArgs, configDir),
+                DataStore.NormalizeDirectoryPath(dataDirA), StringComparison.OrdinalIgnoreCase));
+        Check("LOCATION_EXPLICIT_DATA_OVERRIDES_POINTER",
+            string.Equals(DataStore.ResolveDataDirectory(new[] { "--data-dir=" + dataDirB }, configDir),
+                DataStore.NormalizeDirectoryPath(dataDirB), StringComparison.OrdinalIgnoreCase));
+
+        DataStore store = new DataStore(dataDirA);
+        store.Load(false);
+        store.Data.Phrases.Add(Make("moved", "切换保存位置后仍然存在的短语"));
+        store.Save();
+        store.ChangeDirectory(dataDirB);
+        store.Save();
+        DataStore moved = new DataStore(dataDirB);
+        AppData movedData = moved.Load(false);
+        Check("CHANGE_DIRECTORY_WRITES_NEW_LOCATION",
+            movedData.Phrases.Count == 1 && movedData.Phrases[0].Id == "moved");
+        Check("CHANGE_DIRECTORY_KEEPS_OLD_FILE", File.Exists(Path.Combine(dataDirA, "phrases.json")));
+        Check("CHANGE_DIRECTORY_UPDATES_PATHS",
+            string.Equals(store.DirectoryPath, DataStore.NormalizeDirectoryPath(dataDirB), StringComparison.OrdinalIgnoreCase)
+            && string.Equals(store.FilePath, Path.Combine(DataStore.NormalizeDirectoryPath(dataDirB), "phrases.json"), StringComparison.OrdinalIgnoreCase));
     }
 
     private static void TestBackupRecovery(string root)

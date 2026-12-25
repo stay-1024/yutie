@@ -24,7 +24,8 @@ namespace YuTie.UI
         Info,
         Clear,
         Pin,
-        Send
+        Send,
+        Minimize
     }
 
     internal static class IconPainter
@@ -175,6 +176,9 @@ namespace YuTie.UI
                         g.DrawLine(pen, 20.4f, 4f, 13.2f, 20.4f);
                         g.DrawLine(pen, 13.2f, 20.4f, 10.4f, 13.2f);
                         g.DrawLine(pen, 10.4f, 13.2f, 3.6f, 11.6f);
+                        break;
+                    case IconKind.Minimize:
+                        g.DrawLine(pen, 5.5f, 16.5f, 18.5f, 16.5f);
                         break;
                 }
             }

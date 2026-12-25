@@ -17,6 +17,7 @@ namespace YuTie.UI
         public Color OutlineColor { get; set; }
         public float OutlineWidth { get; set; }
         public Color TextColor { get; set; }
+        public Color? HoverTextColor { get; set; }
         public IconKind Icon { get; set; }
         public int IconSize { get; set; }
         public int IconGap { get; set; }
@@ -127,7 +128,9 @@ namespace YuTie.UI
                 Theme.DrawRoundedBorder(g, focusRect, Math.Max(4, CornerRadius - 2), Theme.Blend(TextColor == Color.White ? Color.White : Theme.Accent, Theme.Ink, 0.1), 1.4f);
             }
 
-            Color textColor = Enabled ? TextColor : Theme.Alpha(TextColor, 140);
+            Color textColor = !Enabled
+                ? Theme.Alpha(TextColor, 140)
+                : (_hover && HoverTextColor.HasValue ? HoverTextColor.Value : TextColor);
             bool hasText = !string.IsNullOrEmpty(Text);
             float textWidth = 0f;
             StringFormat format = new StringFormat(StringFormat.GenericTypographic);
