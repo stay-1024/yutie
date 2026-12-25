@@ -1,0 +1,8 @@
+.testdata/
+.tools/
+*.user
+*.suo
+*.pdb
+tests/*.exe
+build/
+build/*.exe
