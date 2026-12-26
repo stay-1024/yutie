@@ -12,6 +12,8 @@ namespace YuTie.UI
     internal enum PhraseAction
     {
         Paste,
+        MoveUp,
+        MoveDown,
         Copy,
         Edit,
         Delete
@@ -40,10 +42,12 @@ namespace YuTie.UI
         private const int CardRightInset = 10;
         private const int ActionNone = -1;
         private const int ActionPaste = 0;
-        private const int ActionCopy = 1;
-        private const int ActionEdit = 2;
-        private const int ActionDelete = 3;
-        private const float ActionsWidth = 184f;
+        private const int ActionMoveUp = 1;
+        private const int ActionMoveDown = 2;
+        private const int ActionCopy = 3;
+        private const int ActionEdit = 4;
+        private const int ActionDelete = 5;
+        private const float ActionsWidth = 254f;
         private const float PrimaryActionWidth = 70f;
 
         private readonly List<Phrase> _items = new List<Phrase>();
@@ -85,6 +89,29 @@ namespace YuTie.UI
 
         public void SetItems(IList<Phrase> items, string emptyTitle, string emptySubtitle)
         {
+            SetItemsInternal(items, emptyTitle, emptySubtitle, false);
+        }
+
+        public void SetItemsPreservingView(IList<Phrase> items, string emptyTitle, string emptySubtitle)
+        {
+            SetItemsInternal(items, emptyTitle, emptySubtitle, true);
+        }
+
+        public void ClearSelection()
+        {
+            if (_selectedIndex == -1) return;
+            _selectedIndex = -1;
+            Invalidate();
+        }
+
+        private void SetItemsInternal(IList<Phrase> items, string emptyTitle, string emptySubtitle, bool preserveView)
+        {
+            string selectedId = null;
+            int previousScroll = _scrollOffset;
+            if (preserveView && _selectedIndex >= 0 && _selectedIndex < _items.Count)
+            {
+                selectedId = _items[_selectedIndex].Id;
+            }
             _items.Clear();
             if (items != null)
             {
@@ -103,6 +130,22 @@ namespace YuTie.UI
             _scrollOffset = 0;
             _toolTip.SetToolTip(this, "");
             Cursor = Cursors.Default;
+            if (preserveView)
+            {
+                _scrollOffset = Math.Max(0, Math.Min(MaxScroll, previousScroll));
+                if (selectedId != null)
+                {
+                    for (int i = 0; i < _items.Count; i++)
+                    {
+                        if (string.Equals(_items[i].Id, selectedId, StringComparison.Ordinal))
+                        {
+                            _selectedIndex = i;
+                            break;
+                        }
+                    }
+                    if (_selectedIndex >= 0) EnsureIndexVisible(_selectedIndex);
+                }
+            }
             Invalidate();
         }
 
@@ -142,12 +185,15 @@ namespace YuTie.UI
         }
 
         private static void GetActionRects(float left, float top, out RectangleF pasteRect,
-            out RectangleF copyRect, out RectangleF editRect, out RectangleF deleteRect)
+            out RectangleF upRect, out RectangleF downRect, out RectangleF copyRect,
+            out RectangleF editRect, out RectangleF deleteRect)
         {
             pasteRect = new RectangleF(left, top, PrimaryActionWidth, 32f);
-            copyRect = new RectangleF(left + 76f, top, 32f, 32f);
-            editRect = new RectangleF(left + 114f, top, 32f, 32f);
-            deleteRect = new RectangleF(left + 152f, top, 32f, 32f);
+            upRect = new RectangleF(left + 76f, top, 30f, 32f);
+            downRect = new RectangleF(left + 110f, top, 30f, 32f);
+            copyRect = new RectangleF(left + 146f, top, 32f, 32f);
+            editRect = new RectangleF(left + 184f, top, 32f, 32f);
+            deleteRect = new RectangleF(left + 222f, top, 32f, 32f);
         }
 
         private static float KeycapWidth(Graphics g, string part, Font font)
@@ -198,13 +244,18 @@ namespace YuTie.UI
                 CardGeometry(i, out card, out badge, out actionsLeftRect);
                 if (!card.Contains(point)) continue;
                 // Clicking the pill or anywhere else on the card inserts the phrase into the
-                // previously used window. Copy, edit and delete remain separate icon buttons.
+                // previously used window. Move, copy, edit and delete remain separate buttons.
                 RectangleF pasteRect;
+                RectangleF upRect;
+                RectangleF downRect;
                 RectangleF copyRect;
                 RectangleF editRect;
                 RectangleF deleteRect;
-                GetActionRects(actionsLeftRect.X, actionsLeftRect.Y, out pasteRect, out copyRect, out editRect, out deleteRect);
+                GetActionRects(actionsLeftRect.X, actionsLeftRect.Y, out pasteRect, out upRect,
+                    out downRect, out copyRect, out editRect, out deleteRect);
                 if (pasteRect.Contains(point)) action = ActionPaste;
+                else if (upRect.Contains(point)) action = ActionMoveUp;
+                else if (downRect.Contains(point)) action = ActionMoveDown;
                 else if (copyRect.Contains(point)) action = ActionCopy;
                 else if (editRect.Contains(point)) action = ActionEdit;
                 else if (deleteRect.Contains(point)) action = ActionDelete;
@@ -214,13 +265,23 @@ namespace YuTie.UI
             return -1;
         }
 
-        private static string TooltipForAction(int action)
+        private string TooltipForAction(int index, int action)
         {
             if (action == ActionPaste) return "点击卡片即可填入上次使用的窗口";
+            if (action == ActionMoveUp) return index <= 0 ? "已经是第一条" : "上移一位";
+            if (action == ActionMoveDown) return index >= _items.Count - 1 ? "已经是最后一条" : "下移一位";
             if (action == ActionCopy) return "仅复制到剪贴板";
             if (action == ActionEdit) return "编辑短语";
             if (action == ActionDelete) return "删除短语";
             return "";
+        }
+
+        private bool IsActionEnabled(int index, int action)
+        {
+            if (action == ActionNone || index < 0 || index >= _items.Count) return false;
+            if (action == ActionMoveUp) return index > 0;
+            if (action == ActionMoveDown) return index < _items.Count - 1;
+            return true;
         }
 
         protected override void OnMouseMove(MouseEventArgs e)
@@ -231,8 +292,8 @@ namespace YuTie.UI
             {
                 _hoverIndex = index;
                 _hoverAction = action;
-                Cursor = action == ActionNone ? Cursors.Default : Cursors.Hand;
-                _toolTip.SetToolTip(this, TooltipForAction(action));
+                Cursor = IsActionEnabled(index, action) ? Cursors.Hand : Cursors.Default;
+                _toolTip.SetToolTip(this, TooltipForAction(index, action));
                 Invalidate();
             }
             base.OnMouseMove(e);
@@ -321,6 +382,23 @@ namespace YuTie.UI
                 base.OnKeyDown(e);
                 return;
             }
+            if (e.Alt && _selectedIndex >= 0 && _selectedIndex < _items.Count)
+            {
+                if (e.KeyCode == Keys.Up)
+                {
+                    RaiseAction(_selectedIndex, ActionMoveUp);
+                    e.Handled = true;
+                    e.SuppressKeyPress = true;
+                    return;
+                }
+                if (e.KeyCode == Keys.Down)
+                {
+                    RaiseAction(_selectedIndex, ActionMoveDown);
+                    e.Handled = true;
+                    e.SuppressKeyPress = true;
+                    return;
+                }
+            }
             if (e.KeyCode == Keys.Down)
             {
                 SelectRelative(1);
@@ -389,20 +467,28 @@ namespace YuTie.UI
         {
             if (index < 0 || index >= _items.Count) return;
             _selectedIndex = index;
+            EnsureIndexVisible(index);
+            Invalidate();
+        }
+
+        private void EnsureIndexVisible(int index)
+        {
+            if (index < 0 || index >= _items.Count) return;
             int top = index * (CardHeight + Gap);
             int bottom = top + CardHeight;
             if (top < _scrollOffset) _scrollOffset = top;
             else if (bottom > _scrollOffset + Height) _scrollOffset = bottom - Height;
             _scrollOffset = Math.Max(0, Math.Min(MaxScroll, _scrollOffset));
-            Invalidate();
         }
 
         private void RaiseAction(int index, int action)
         {
-            if (index < 0 || index >= _items.Count) return;
+            if (index < 0 || index >= _items.Count || !IsActionEnabled(index, action)) return;
             Phrase phrase = _items[index];
             PhraseAction mapped;
             if (action == ActionPaste) mapped = PhraseAction.Paste;
+            else if (action == ActionMoveUp) mapped = PhraseAction.MoveUp;
+            else if (action == ActionMoveDown) mapped = PhraseAction.MoveDown;
             else if (action == ActionCopy) mapped = PhraseAction.Copy;
             else if (action == ActionEdit) mapped = PhraseAction.Edit;
             else mapped = PhraseAction.Delete;
@@ -618,16 +704,22 @@ namespace YuTie.UI
         {
             bool hovered = index == _hoverIndex;
             bool isPasteHover = hovered && _hoverAction == ActionPaste;
+            bool canMoveUp = IsActionEnabled(index, ActionMoveUp);
+            bool canMoveDown = IsActionEnabled(index, ActionMoveDown);
+            bool isUpHover = hovered && _hoverAction == ActionMoveUp && canMoveUp;
+            bool isDownHover = hovered && _hoverAction == ActionMoveDown && canMoveDown;
             bool isCopyHover = hovered && _hoverAction == ActionCopy;
             bool isEditHover = hovered && _hoverAction == ActionEdit;
             bool isDeleteHover = hovered && _hoverAction == ActionDelete;
             bool pressedHere = index == _pressedIndex;
 
             RectangleF pasteRect;
+            RectangleF upRect;
+            RectangleF downRect;
             RectangleF copyRect;
             RectangleF editRect;
             RectangleF deleteRect;
-            GetActionRects(left, top, out pasteRect, out copyRect, out editRect, out deleteRect);
+            GetActionRects(left, top, out pasteRect, out upRect, out downRect, out copyRect, out editRect, out deleteRect);
 
             Color pasteFill = isPasteHover ? Theme.AccentSoftHover : Theme.AccentSoft;
             if (pressedHere && _pressedAction == ActionPaste) pasteFill = Color.FromArgb(249, 205, 186);
@@ -644,6 +736,16 @@ namespace YuTie.UI
                     g.DrawString("填入", Theme.Bold(12.5f), brush, new RectangleF(pasteRect.X + 29f, top, 38f, 32f), format);
                 }
             }
+
+            if (isUpHover) Theme.FillRounded(g, upRect, 8f, Theme.HoverBg);
+            if (pressedHere && _pressedAction == ActionMoveUp && canMoveUp) Theme.FillRounded(g, upRect, 8f, Color.FromArgb(236, 230, 217));
+            Color upColor = canMoveUp ? (isUpHover ? Theme.Ink : Theme.Secondary) : Color.FromArgb(205, 199, 188);
+            IconPainter.Draw(g, IconKind.MoveUp, new RectangleF(upRect.X + 7f, upRect.Y + 8f, 16f, 16f), upColor, 1.7f);
+
+            if (isDownHover) Theme.FillRounded(g, downRect, 8f, Theme.HoverBg);
+            if (pressedHere && _pressedAction == ActionMoveDown && canMoveDown) Theme.FillRounded(g, downRect, 8f, Color.FromArgb(236, 230, 217));
+            Color downColor = canMoveDown ? (isDownHover ? Theme.Ink : Theme.Secondary) : Color.FromArgb(205, 199, 188);
+            IconPainter.Draw(g, IconKind.MoveDown, new RectangleF(downRect.X + 7f, downRect.Y + 8f, 16f, 16f), downColor, 1.7f);
 
             if (isCopyHover) Theme.FillRounded(g, copyRect, 9f, Theme.HoverBg);
             if (pressedHere && _pressedAction == ActionCopy) Theme.FillRounded(g, copyRect, 9f, Color.FromArgb(236, 230, 217));

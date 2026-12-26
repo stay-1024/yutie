@@ -18,6 +18,7 @@ internal static class CoreTests
             TestHotkeyRules();
             TestOptionalName(root);
             TestLocationResolution(root);
+            TestOrderRoundTrip(root);
             TestLegacyTopMostDefault(root);
             TestBackupRecovery(root);
             TestSeededFirstRun(root);
@@ -187,11 +188,35 @@ internal static class CoreTests
         DataStore store = new DataStore(dir);
         store.Load(false);
         Check("MISSING_TOP_MOST_DEFAULTS_ON", store.Data.Settings.TopMost == true);
+        Check("MISSING_ROTATE_SETTING_DEFAULTS_ON", store.Data.Settings.RotateAfterPaste == true);
         store.Data.Settings.TopMost = false;
         store.Save();
         DataStore reloaded = new DataStore(dir);
         reloaded.Load(false);
         Check("EXPLICIT_TOP_MOST_FALSE_SURVIVES", reloaded.Data.Settings.TopMost == false);
+        Check("ROTATE_SETTING_SURVIVES_ROUND_TRIP", reloaded.Data.Settings.RotateAfterPaste == true);
+    }
+
+    private static void TestOrderRoundTrip(string root)
+    {
+        string dir = Path.Combine(root, "order");
+        DataStore store = new DataStore(dir);
+        store.Load(false);
+        store.Data.Phrases.Add(Make("one", "第一条"));
+        store.Data.Phrases.Add(Make("two", "第二条"));
+        store.Data.Phrases.Add(Make("three", "第三条"));
+        store.Save();
+        Phrase moved = store.Data.Phrases[2];
+        store.Data.Phrases.RemoveAt(2);
+        store.Data.Phrases.Insert(0, moved);
+        store.Data.Settings.RotateAfterPaste = false;
+        store.Save();
+        DataStore reloaded = new DataStore(dir);
+        AppData data = reloaded.Load(false);
+        Check("PHRASE_ORDER_SURVIVES_ROUND_TRIP",
+            data.Phrases.Count == 3 && data.Phrases[0].Id == "three"
+            && data.Phrases[1].Id == "one" && data.Phrases[2].Id == "two");
+        Check("ROTATE_SETTING_FALSE_SURVIVES_ROUND_TRIP", data.Settings.RotateAfterPaste == false);
     }
 
     private static void TestLocationResolution(string root)
@@ -271,7 +296,10 @@ internal static class CoreTests
         Check("FIRST_RUN_WRITES_JSON", File.Exists(store.FilePath));
         AppData clone = data.Clone();
         clone.Settings.TopMost = false;
-        Check("CLONE_IS_INDEPENDENT", data.Settings.TopMost == true && clone.Settings.TopMost == false);
+        clone.Settings.RotateAfterPaste = false;
+        Check("CLONE_IS_INDEPENDENT", data.Settings.TopMost == true && clone.Settings.TopMost == false
+            && data.Settings.RotateAfterPaste == true && clone.Settings.RotateAfterPaste == false);
+        Check("ROTATE_SETTING_DEFAULTS_ON", data.Settings.RotateAfterPaste == true);
     }
 
     private static Phrase Make(string id, string content)

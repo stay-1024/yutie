@@ -25,7 +25,9 @@ namespace YuTie.UI
         Clear,
         Pin,
         Send,
-        Minimize
+        Minimize,
+        MoveUp,
+        MoveDown
     }
 
     internal static class IconPainter
@@ -179,6 +181,14 @@ namespace YuTie.UI
                         break;
                     case IconKind.Minimize:
                         g.DrawLine(pen, 5.5f, 16.5f, 18.5f, 16.5f);
+                        break;
+                    case IconKind.MoveUp:
+                        g.DrawLine(pen, 12f, 19f, 12f, 5.5f);
+                        g.DrawLines(pen, new[] { new PointF(5.8f, 11.5f), new PointF(12f, 5.3f), new PointF(18.2f, 11.5f) });
+                        break;
+                    case IconKind.MoveDown:
+                        g.DrawLine(pen, 12f, 5f, 12f, 18.5f);
+                        g.DrawLines(pen, new[] { new PointF(5.8f, 12.5f), new PointF(12f, 18.7f), new PointF(18.2f, 12.5f) });
                         break;
                 }
             }

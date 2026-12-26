@@ -75,6 +75,10 @@ Write-Host "`n=== End-to-end: click-to-paste, copy, per-phrase hotkeys ==="
 & (Join-Path $bin 'UiDriver.exe') paste $app (Join-Path $bin 'ChatSim.exe') $uiData (Join-Path $testRoot 'chat-state.txt') $shots $contentFile
 if ($LASTEXITCODE -ne 0) { throw 'Paste scenario failed.' }
 
+Write-Host "`n=== Manual phrase ordering (up/down buttons) ==="
+& (Join-Path $bin 'UiDriver.exe') reorder $app (Join-Path $testRoot 'reorder-data') $shots
+if ($LASTEXITCODE -ne 0) { throw 'Reorder scenario failed.' }
+
 Write-Host "`n=== Settings, save location, tray minimize, close button ==="
 & (Join-Path $bin 'UiDriver.exe') settings $app (Join-Path $testRoot 'settings-data') $shots
 if ($LASTEXITCODE -ne 0) { throw 'Settings scenario failed.' }

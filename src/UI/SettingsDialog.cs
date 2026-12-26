@@ -10,7 +10,7 @@ namespace YuTie.UI
     internal sealed class SettingsDialog : Form
     {
         private const int DialogWidth = 600;
-        private const int DialogHeight = 728;
+        private const int DialogHeight = 700;
 
         private readonly AppSettings _initial;
         private readonly string _currentDataDirectory;
@@ -19,6 +19,7 @@ namespace YuTie.UI
         private OptionCard _copyOption;
         private ToggleSwitch _autoStartToggle;
         private ToggleSwitch _trayToggle;
+        private ToggleSwitch _rotateToggle;
         private InputPanel _locationInput;
         private UiButton _browseButton;
         private UiButton _saveButton;
@@ -53,7 +54,7 @@ namespace YuTie.UI
             _directOption = new OptionCard();
             _directOption.Text = "自动填入上次的输入窗口（推荐）";
             _directOption.Description = "点击短语或按专属快捷键，把内容粘贴到光标所在的位置。";
-            _directOption.SetBounds(38, 132, 524, 68);
+            _directOption.SetBounds(38, 124, 524, 66);
             _directOption.TabIndex = 0;
             _directOption.AccessibleName = "自动填入上次的输入窗口";
             _directOption.SelectedRequested += delegate { SelectMode(true); };
@@ -61,7 +62,7 @@ namespace YuTie.UI
             _copyOption = new OptionCard();
             _copyOption.Text = "仅复制到剪贴板";
             _copyOption.Description = "点击短语或按快捷键时只复制，之后由你手动按 Ctrl+V 粘贴。";
-            _copyOption.SetBounds(38, 208, 524, 68);
+            _copyOption.SetBounds(38, 196, 524, 66);
             _copyOption.TabIndex = 1;
             _copyOption.AccessibleName = "仅复制到剪贴板";
             _copyOption.SelectedRequested += delegate { SelectMode(false); };
@@ -69,7 +70,7 @@ namespace YuTie.UI
             _autoStartToggle = new ToggleSwitch();
             _autoStartToggle.BackColor = Color.FromArgb(249, 246, 238);
             _autoStartToggle.Checked = autoStartEnabled;
-            _autoStartToggle.Location = new Point(492, 341);
+            _autoStartToggle.Location = new Point(492, 315);
             _autoStartToggle.TabIndex = 2;
             _autoStartToggle.AccessibleName = "开机自动启动";
             _autoStartToggle.CheckedChanged += delegate { _error = null; Invalidate(); };
@@ -77,14 +78,22 @@ namespace YuTie.UI
             _trayToggle = new ToggleSwitch();
             _trayToggle.BackColor = Color.FromArgb(249, 246, 238);
             _trayToggle.Checked = _initial.MinimizeToTray;
-            _trayToggle.Location = new Point(492, 415);
+            _trayToggle.Location = new Point(492, 359);
             _trayToggle.TabIndex = 3;
             _trayToggle.AccessibleName = "Alt+F4 关闭时最小化到托盘";
             _trayToggle.CheckedChanged += delegate { _error = null; Invalidate(); };
 
+            _rotateToggle = new ToggleSwitch();
+            _rotateToggle.BackColor = Color.FromArgb(249, 246, 238);
+            _rotateToggle.Checked = _initial.RotateAfterPaste;
+            _rotateToggle.Location = new Point(492, 403);
+            _rotateToggle.TabIndex = 4;
+            _rotateToggle.AccessibleName = "发送短语后自动轮换顺序";
+            _rotateToggle.CheckedChanged += delegate { _error = null; Invalidate(); };
+
             _locationInput = new InputPanel(false, "例如：D:\\语贴数据", 0);
-            _locationInput.SetBounds(38, 514, 424, 50);
-            _locationInput.TabIndex = 4;
+            _locationInput.SetBounds(38, 484, 424, 50);
+            _locationInput.TabIndex = 5;
             _locationInput.AccessibleName = "短语保存位置";
             _locationInput.Value = _currentDataDirectory;
             _locationInput.ValueChanged += delegate { _locationInput.HasError = false; _error = null; Invalidate(); };
@@ -98,8 +107,8 @@ namespace YuTie.UI
             _browseButton.PressedFillColor = Color.FromArgb(224, 217, 201);
             _browseButton.TextColor = Theme.Ink;
             _browseButton.CornerRadius = 12;
-            _browseButton.SetBounds(474, 516, 88, 46);
-            _browseButton.TabIndex = 5;
+            _browseButton.SetBounds(474, 486, 88, 46);
+            _browseButton.TabIndex = 6;
             _browseButton.AccessibleName = "浏览并选择短语保存位置";
             _browseButton.Click += OnBrowseLocation;
 
@@ -115,8 +124,8 @@ namespace YuTie.UI
             _saveButton.IconSize = 17;
             _saveButton.IconGap = 7;
             _saveButton.CornerRadius = 13;
-            _saveButton.SetBounds(DialogWidth - 38 - 142, 642, 142, 46);
-            _saveButton.TabIndex = 6;
+            _saveButton.SetBounds(DialogWidth - 38 - 142, 614, 142, 46);
+            _saveButton.TabIndex = 7;
             _saveButton.AccessibleName = "保存设置";
             _saveButton.Click += delegate { TrySave(); };
 
@@ -129,8 +138,8 @@ namespace YuTie.UI
             _cancelButton.PressedFillColor = Color.FromArgb(224, 217, 201);
             _cancelButton.TextColor = Theme.Ink;
             _cancelButton.CornerRadius = 13;
-            _cancelButton.SetBounds(_saveButton.Left - 12 - 92, 642, 92, 46);
-            _cancelButton.TabIndex = 7;
+            _cancelButton.SetBounds(_saveButton.Left - 12 - 92, 614, 92, 46);
+            _cancelButton.TabIndex = 8;
             _cancelButton.AccessibleName = "取消";
             _cancelButton.Click += delegate { Close(); };
 
@@ -153,6 +162,7 @@ namespace YuTie.UI
             Controls.Add(_copyOption);
             Controls.Add(_autoStartToggle);
             Controls.Add(_trayToggle);
+            Controls.Add(_rotateToggle);
             Controls.Add(_locationInput);
             Controls.Add(_browseButton);
             Controls.Add(_saveButton);
@@ -241,6 +251,7 @@ namespace YuTie.UI
             AppSettings updated = _initial.Clone();
             updated.AutoPaste = _directOption.Selected;
             updated.MinimizeToTray = _trayToggle.Checked;
+            updated.RotateAfterPaste = _rotateToggle.Checked;
             string selectedDirectory = _locationInput.Value.Trim();
             string normalizedDirectory;
             try
@@ -288,32 +299,30 @@ namespace YuTie.UI
             Theme.Prepare(g);
             g.Clear(Theme.Surface);
             DrawLabel(g, "设置", Theme.Bold(22f), Theme.Ink, new RectangleF(38f, 25f, 480f, 34f), StringAlignment.Near);
-            DrawLabel(g, "调整快捷键触发后的行为、启动方式与短语保存位置。", Theme.Regular(13f), Theme.Secondary, new RectangleF(38f, 64f, 540f, 24f), StringAlignment.Near);
-            DrawLabel(g, "点击短语 / 按下快捷键时", Theme.Bold(13.5f), Theme.Ink, new RectangleF(38f, 103f, 400f, 22f), StringAlignment.Near);
+            DrawLabel(g, "调整快捷键行为、发送顺序、启动方式与保存位置。", Theme.Regular(13f), Theme.Secondary, new RectangleF(38f, 64f, 540f, 24f), StringAlignment.Near);
+            DrawLabel(g, "点击短语 / 按下快捷键时", Theme.Bold(13.5f), Theme.Ink, new RectangleF(38f, 99f, 400f, 22f), StringAlignment.Near);
 
-            DrawLabel(g, "启动与后台", Theme.Bold(13.5f), Theme.Ink, new RectangleF(38f, 290f, 300f, 22f), StringAlignment.Near);
-            RectangleF panel = new RectangleF(38f, 318f, 524f, 150f);
+            DrawLabel(g, "发送与启动", Theme.Bold(13.5f), Theme.Ink, new RectangleF(38f, 274f, 300f, 22f), StringAlignment.Near);
+            RectangleF panel = new RectangleF(38f, 300f, 524f, 144f);
             Theme.FillRounded(g, panel, 15f, Color.FromArgb(249, 246, 238));
             Theme.DrawRoundedBorder(g, new RectangleF(panel.X + 0.6f, panel.Y + 0.6f, panel.Width - 1.2f, panel.Height - 1.2f), 15f, Color.FromArgb(237, 231, 219), 1.1f);
-            using (Pen divider = new Pen(Color.FromArgb(235, 228, 215), 1f))
-            {
-                g.DrawLine(divider, 58f, 393f, 542f, 393f);
-            }
-            DrawLabel(g, "开机自动启动", Theme.Bold(14f), Theme.Ink, new RectangleF(58f, 332f, 380f, 25f), StringAlignment.Near);
-            DrawLabel(g, "登录 Windows 后自动在后台运行，随时响应快捷键。", Theme.Regular(12.5f), Theme.Secondary, new RectangleF(58f, 357f, 405f, 22f), StringAlignment.Near);
-            DrawLabel(g, "Alt+F4 时最小化到托盘", Theme.Bold(14f), Theme.Ink, new RectangleF(58f, 408f, 380f, 25f), StringAlignment.Near);
-            DrawLabel(g, "按 Alt+F4 继续在后台响应快捷键；右上角 × 直接退出。", Theme.Regular(12.5f), Theme.Secondary, new RectangleF(58f, 433f, 425f, 22f), StringAlignment.Near);
+            DrawLabel(g, "开机自动启动", Theme.Bold(14f), Theme.Ink, new RectangleF(58f, 306f, 380f, 24f), StringAlignment.Near);
+            DrawLabel(g, "登录 Windows 后自动在后台运行，随时响应快捷键。", Theme.Regular(12.5f), Theme.Secondary, new RectangleF(58f, 328f, 405f, 22f), StringAlignment.Near);
+            DrawLabel(g, "Alt+F4 时最小化到托盘", Theme.Bold(14f), Theme.Ink, new RectangleF(58f, 350f, 380f, 24f), StringAlignment.Near);
+            DrawLabel(g, "按 Alt+F4 继续在后台响应快捷键；右上角 × 直接退出。", Theme.Regular(12.5f), Theme.Secondary, new RectangleF(58f, 372f, 425f, 22f), StringAlignment.Near);
+            DrawLabel(g, "发送后自动轮换短语", Theme.Bold(14f), Theme.Ink, new RectangleF(58f, 394f, 380f, 24f), StringAlignment.Near);
+            DrawLabel(g, "填入成功后，把该短语移到末尾，下一条短语上浮。", Theme.Regular(12.5f), Theme.Secondary, new RectangleF(58f, 416f, 425f, 22f), StringAlignment.Near);
 
-            DrawLabel(g, "短语保存位置", Theme.Bold(13.5f), Theme.Ink, new RectangleF(38f, 484f, 300f, 22f), StringAlignment.Near);
-            DrawLabel(g, "保存 phrases.json；更改后立即迁移并记住新位置", Theme.Regular(12f), Theme.Muted, new RectangleF(38f, 568f, 524f, 22f), StringAlignment.Near);
+            DrawLabel(g, "短语保存位置", Theme.Bold(13.5f), Theme.Ink, new RectangleF(38f, 456f, 300f, 22f), StringAlignment.Near);
+            DrawLabel(g, "保存 phrases.json；更改后立即迁移并记住新位置", Theme.Regular(12f), Theme.Muted, new RectangleF(38f, 538f, 524f, 22f), StringAlignment.Near);
 
             using (Pen divider = new Pen(Color.FromArgb(238, 232, 222), 1f))
             {
-                g.DrawLine(divider, 38f, 600f, DialogWidth - 38f, 600f);
+                g.DrawLine(divider, 38f, 572f, DialogWidth - 38f, 572f);
             }
             if (_error != null)
             {
-                DrawLabel(g, _error, Theme.Regular(12f), Theme.Danger, new RectangleF(38f, 606f, 524f, 22f), StringAlignment.Near);
+                DrawLabel(g, _error, Theme.Regular(12f), Theme.Danger, new RectangleF(38f, 578f, 524f, 22f), StringAlignment.Near);
             }
         }
 

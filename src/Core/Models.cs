@@ -49,12 +49,16 @@ namespace YuTie.Core
         [DataMember(Name = "topMost", Order = 4)]
         public bool TopMost { get; set; }
 
+        [DataMember(Name = "rotateAfterPaste", Order = 5)]
+        public bool RotateAfterPaste { get; set; }
+
         public AppSettings()
         {
             AutoPaste = true;
             MinimizeToTray = true;
             TrayHintShown = false;
             TopMost = true;
+            RotateAfterPaste = true;
         }
 
         [OnDeserializing]
@@ -64,6 +68,7 @@ namespace YuTie.Core
             MinimizeToTray = true;
             TrayHintShown = false;
             TopMost = true;
+            RotateAfterPaste = true;
         }
 
         public AppSettings Clone()
@@ -73,6 +78,7 @@ namespace YuTie.Core
             copy.MinimizeToTray = MinimizeToTray;
             copy.TrayHintShown = TrayHintShown;
             copy.TopMost = TopMost;
+            copy.RotateAfterPaste = RotateAfterPaste;
             return copy;
         }
     }

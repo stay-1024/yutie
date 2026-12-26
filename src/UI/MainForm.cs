@@ -66,6 +66,7 @@ namespace YuTie.UI
 
         private bool _pendingPaste;
         private bool _pendingNeedsFocus;
+        private string _pendingPhraseId;
         private IntPtr _pasteTarget;
         private DateTime _pasteDeadlineUtc;
         private DateTime _pasteSendAfterUtc;
@@ -89,6 +90,9 @@ namespace YuTie.UI
             ShowInTaskbar = true;
             AutoScaleMode = AutoScaleMode.None;
             ClientSize = new Size(WindowWidth, WindowHeight);
+            // The window has a fixed layout and must never be resized by the user or by the shell.
+            MinimumSize = new Size(WindowWidth, WindowHeight);
+            MaximumSize = new Size(WindowWidth, WindowHeight);
             BackColor = Theme.MainBg;
             Font = Theme.Regular(14f);
             DoubleBuffered = true;
@@ -380,6 +384,12 @@ namespace YuTie.UI
             }
         }
 
+        protected override void SetBoundsCore(int x, int y, int width, int height, BoundsSpecified specified)
+        {
+            // Keep the layout pixel-exact and make accidental programmatic resizing a no-op too.
+            base.SetBoundsCore(x, y, WindowWidth, WindowHeight, specified | BoundsSpecified.Size);
+        }
+
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
@@ -421,7 +431,7 @@ namespace YuTie.UI
             }
         }
 
-        private void RefreshView()
+        private void RefreshView(bool preserveView = false)
         {
             List<Phrase> visible = new List<Phrase>();
             string query = (_searchBox == null ? "" : _searchBox.Query).Trim();
@@ -456,7 +466,11 @@ namespace YuTie.UI
                 emptyTitle = "没有找到匹配的短语";
                 emptySubtitle = query.Length > 0 ? "换个关键词试试，或清除搜索与筛选条件。" : "当前分类下没有短语，切换筛选条件看看吧。";
             }
-            if (_list != null) _list.SetItems(visible, emptyTitle, emptySubtitle);
+            if (_list != null)
+            {
+                if (preserveView) _list.SetItemsPreservingView(visible, emptyTitle, emptySubtitle);
+                else _list.SetItems(visible, emptyTitle, emptySubtitle);
+            }
 
             if (_navAll != null)
             {
@@ -534,6 +548,14 @@ namespace YuTie.UI
             {
                 PastePhrase(e.Phrase);
             }
+            else if (e.Action == PhraseAction.MoveUp)
+            {
+                MovePhrase(e.Phrase, -1);
+            }
+            else if (e.Action == PhraseAction.MoveDown)
+            {
+                MovePhrase(e.Phrase, 1);
+            }
             else if (e.Action == PhraseAction.Copy)
             {
                 CopyPhraseToClipboard(e.Phrase);
@@ -546,6 +568,63 @@ namespace YuTie.UI
             {
                 DeletePhrase(e.Phrase.Id);
             }
+        }
+
+        private void MovePhrase(Phrase phrase, int direction)
+        {
+            if (phrase == null || _list == null) return;
+            IList<Phrase> visible = _list.Items;
+            int visibleIndex = -1;
+            for (int i = 0; i < visible.Count; i++)
+            {
+                if (string.Equals(visible[i].Id, phrase.Id, StringComparison.Ordinal)) { visibleIndex = i; break; }
+            }
+            int neighborVisibleIndex = visibleIndex + direction;
+            if (visibleIndex < 0 || neighborVisibleIndex < 0 || neighborVisibleIndex >= visible.Count) return;
+            Phrase neighbor = visible[neighborVisibleIndex];
+            int phraseIndex = FindPhraseIndex(phrase.Id);
+            int neighborIndex = FindPhraseIndex(neighbor.Id);
+            if (phraseIndex < 0 || neighborIndex < 0 || phraseIndex == neighborIndex) return;
+
+            Phrase moved = _store.Data.Phrases[phraseIndex];
+            _store.Data.Phrases[phraseIndex] = _store.Data.Phrases[neighborIndex];
+            _store.Data.Phrases[neighborIndex] = moved;
+            try
+            {
+                _store.Save();
+            }
+            catch (Exception ex)
+            {
+                Phrase swapped = _store.Data.Phrases[phraseIndex];
+                _store.Data.Phrases[phraseIndex] = _store.Data.Phrases[neighborIndex];
+                _store.Data.Phrases[neighborIndex] = swapped;
+                ShowToast("调整顺序失败：" + Theme.Ellipsize(ex.Message, 40), null, ToastTone.Error, 3600);
+                return;
+            }
+            RefreshView(true);
+        }
+
+        private void RotateUsedPhraseToEnd(string phraseId)
+        {
+            if (!_store.Data.Settings.RotateAfterPaste || string.IsNullOrEmpty(phraseId)) return;
+            int index = FindPhraseIndex(phraseId);
+            if (index < 0 || index >= _store.Data.Phrases.Count - 1) return;
+            Phrase used = _store.Data.Phrases[index];
+            _store.Data.Phrases.RemoveAt(index);
+            _store.Data.Phrases.Add(used);
+            try
+            {
+                _store.Save();
+            }
+            catch (Exception ex)
+            {
+                _store.Data.Phrases.RemoveAt(_store.Data.Phrases.Count - 1);
+                _store.Data.Phrases.Insert(index, used);
+                ShowToast("短语顺序更新失败：" + Theme.Ellipsize(ex.Message, 36), null, ToastTone.Warning, 3200);
+                return;
+            }
+            if (_list != null) _list.ClearSelection();
+            RefreshView(true);
         }
 
         private void OpenNewEditor()
@@ -947,6 +1026,7 @@ namespace YuTie.UI
 
             CancelPendingPaste();
             _pendingPaste = true;
+            _pendingPhraseId = phrase.Id;
             _pasteTarget = target;
             _pendingNeedsFocus = needsFocus;
             _focusAttempts = 0;
@@ -1021,17 +1101,21 @@ namespace YuTie.UI
                 }
                 return;
             }
+            string completedPhraseId = _pendingPhraseId;
             CancelPendingPaste();
             if (!NativeMethods.SendCtrlV())
             {
                 NotifyPasteFallback("自动粘贴未成功，短语已复制到剪贴板，请手动按 Ctrl+V 粘贴。", true);
+                return;
             }
+            RotateUsedPhraseToEnd(completedPhraseId);
         }
 
         private void CancelPendingPaste()
         {
             _pendingPaste = false;
             _pendingNeedsFocus = false;
+            _pendingPhraseId = null;
             _pasteTarget = IntPtr.Zero;
             _focusAttempts = 0;
             _nextFocusAttemptUtc = DateTime.MinValue;

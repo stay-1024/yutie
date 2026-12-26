@@ -104,6 +104,10 @@ internal static class UiDriver
             {
                 return RunPasteScenario(args);
             }
+            if (string.Equals(args[0], "reorder", StringComparison.OrdinalIgnoreCase))
+            {
+                return RunReorderScenario(args);
+            }
             if (string.Equals(args[0], "settings", StringComparison.OrdinalIgnoreCase))
             {
                 return RunSettingsScenario(args);
@@ -305,15 +309,18 @@ internal static class UiDriver
                         Check("COPY_DOES_NOT_PASTE", ReadText(stateFile) == prefix);
 
                         // Click card body -> automatically return to the chat and paste at the caret.
+                        // With rotation enabled (default), the used phrase moves to the end and the
+                        // next phrase rises to the top, so clicking the same top position again
+                        // inserts the next phrase.
                         ClickRelative(main, 500, 240);
                         Thread.Sleep(1100);
                         string afterFirstClick = ReadText(stateFile);
                         Check("CLICK_CARD_1", afterFirstClick == prefix + first);
 
                         Thread.Sleep(350);
-                        ClickRelative(main, 500, 372);
+                        ClickRelative(main, 500, 240);
                         Thread.Sleep(1100);
-                        Check("CLICK_CARD_2", ReadText(stateFile) == prefix + first + second);
+                        Check("CLICK_CARD_2_AFTER_AUTO_ROTATION", ReadText(stateFile) == prefix + first + second);
                         SaveShot(chatWindow, Path.Combine(shotDir, "e2e-chat-after-clicks.png"));
 
                         // Per-phrase global shortcut works while the simulated chat is foreground.
@@ -337,6 +344,17 @@ internal static class UiDriver
                         Thread.Sleep(1100);
                         Check("HOTKEY_BARE_J_UNNAMED", ReadText(stateFile) == afterLong + UnnamedContent);
 
+                        // Five successful sends rotated the five used phrases to the end; the only
+                        // unsent phrase (邮件结尾) is now first, followed by the used phrases in order.
+                        string rotatedJson = ReadText(Path.Combine(dataDir, "phrases.json"));
+                        int o1 = rotatedJson.IndexOf("\"title\":\"邮件结尾\"", StringComparison.Ordinal);
+                        int o2 = rotatedJson.IndexOf("\"title\":\"问候语\"", StringComparison.Ordinal);
+                        int o3 = rotatedJson.IndexOf("\"title\":\"稍等回复\"", StringComparison.Ordinal);
+                        int o4 = rotatedJson.IndexOf("\"title\":\"感谢支持\"", StringComparison.Ordinal);
+                        int o5 = rotatedJson.IndexOf("\"title\":\"超长短语测试\"", StringComparison.Ordinal);
+                        int o6 = rotatedJson.IndexOf("\"title\":\"\"", StringComparison.Ordinal);
+                        Check("AUTO_ROTATION_MOVES_USED_PHRASES_TO_END", o1 >= 0 && o1 < o2 && o2 < o3 && o3 < o4 && o4 < o5 && o5 < o6);
+
                         // The new phrase is also reachable from the list and from the second hotkey.
                         ClickRelative(main, 700, 110);
                         Thread.Sleep(350);
@@ -358,6 +376,67 @@ internal static class UiDriver
             finally
             {
                 KillProcess(chat);
+            }
+        }
+        return _failures == 0 ? 0 : 1;
+    }
+
+    private static int RunReorderScenario(string[] args)
+    {
+        if (args.Length < 4) throw new ArgumentException("reorder scenario needs 3 arguments after scenario");
+        string exe = Path.GetFullPath(args[1]);
+        string dataDir = Path.GetFullPath(args[2]);
+        string shotDir = Path.GetFullPath(args[3]);
+        Directory.CreateDirectory(dataDir);
+        Directory.CreateDirectory(shotDir);
+        string jsonPath = Path.Combine(dataDir, "phrases.json");
+
+        using (Process app = StartProcess(exe, "--data-dir=\"" + dataDir + "\""))
+        {
+            try
+            {
+                IntPtr main = WaitForMainWindow(app, 9000);
+                if (main == IntPtr.Zero) throw new Exception("main window not found for reorder scenario");
+                SetWindowPos(main, IntPtr.Zero, 40, 20, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+                Thread.Sleep(1500);
+                SaveShot(main, Path.Combine(shotDir, "reorder-before.png"));
+
+                string json = ReadText(jsonPath);
+                Check("REORDER_INITIAL_ORDER", TitlesInOrder(json, "问候语", "稍等回复", "感谢支持", "邮件结尾"));
+
+                // Row 0 down arrow: move "问候语" below "稍等回复".
+                ClickRelative(main, 915, 270);
+                Thread.Sleep(500);
+                json = ReadText(jsonPath);
+                Check("MOVE_DOWN_SWAPS_NEIGHBORS", TitlesInOrder(json, "稍等回复", "问候语", "感谢支持", "邮件结尾"));
+                SaveShot(main, Path.Combine(shotDir, "reorder-after-move-down.png"));
+
+                // The moved phrase is now on row 1; its up arrow should restore the original order.
+                ClickRelative(main, 881, 402);
+                Thread.Sleep(500);
+                json = ReadText(jsonPath);
+                Check("MOVE_UP_RESTORES_ORDER", TitlesInOrder(json, "问候语", "稍等回复", "感谢支持", "邮件结尾"));
+
+                // The selected phrase can also be moved with Alt+Down / Alt+Up.
+                SendCombo(false, true, false, 0x28);
+                Thread.Sleep(450);
+                json = ReadText(jsonPath);
+                Check("ALT_DOWN_MOVES_SELECTED_PHRASE", TitlesInOrder(json, "稍等回复", "问候语", "感谢支持", "邮件结尾"));
+                SendCombo(false, true, false, 0x26);
+                Thread.Sleep(450);
+                json = ReadText(jsonPath);
+                Check("ALT_UP_RESTORES_ORDER", TitlesInOrder(json, "问候语", "稍等回复", "感谢支持", "邮件结尾"));
+
+                // The down arrow on the last card is disabled and must not reorder or trigger a paste.
+                ClickRelative(main, 915, 666);
+                Thread.Sleep(300);
+                json = ReadText(jsonPath);
+                Check("MOVE_DOWN_AT_LAST_IS_NOOP", TitlesInOrder(json, "问候语", "稍等回复", "感谢支持", "邮件结尾"));
+                Console.WriteLine("REORDER_SCENARIO_DONE");
+            }
+            finally
+            {
+                KillProcess(app);
             }
         }
         return _failures == 0 ? 0 : 1;
@@ -387,6 +466,16 @@ internal static class UiDriver
                 if (main == IntPtr.Zero) throw new Exception("main window not found");
                 SetWindowPos(main, IntPtr.Zero, 40, 20, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
                 Thread.Sleep(1500);
+
+                // The window must refuse attempts to change its fixed 1120x740 size.
+                SetWindowPos(main, IntPtr.Zero, 40, 20, 900, 600, SWP_NOZORDER | SWP_NOACTIVATE);
+                Thread.Sleep(300);
+                RECT afterResizeAttempt;
+                GetWindowRect(main, out afterResizeAttempt);
+                Check("WINDOW_SIZE_IS_LOCKED",
+                    afterResizeAttempt.Right - afterResizeAttempt.Left == 1120
+                    && afterResizeAttempt.Bottom - afterResizeAttempt.Top == 740);
+                SetWindowPos(main, IntPtr.Zero, 40, 20, 1120, 740, SWP_NOZORDER | SWP_NOACTIVATE);
 
                 ClickRelative(main, 990, 270);
                 IntPtr editor = WaitForWindow(app.Id, "编辑短语 - 语贴", 4000);
@@ -424,7 +513,7 @@ internal static class UiDriver
 
                 // Type a new folder in the location field and save. The existing phrases must be
                 // written there, and the old file must remain untouched as a fallback.
-                ClickRelative(settings, 180, 539);
+                ClickRelative(settings, 180, 509);
                 Thread.Sleep(200);
                 SetClipboardText(movedDir);
                 SendCombo(true, false, false, VK_A);
@@ -433,7 +522,7 @@ internal static class UiDriver
                 Thread.Sleep(300);
                 SaveShot(settings, Path.Combine(shotDir, "settings-location-entered.png"));
 
-                ClickRelative(settings, 491, 665);
+                ClickRelative(settings, 491, 637);
                 Thread.Sleep(1500);
                 Check("SETTINGS_SAVES_LOCATION", WaitForWindow(app.Id, "设置 - 语贴", 500) == IntPtr.Zero);
                 Check("LOCATION_POINTER_WRITTEN", File.Exists(pointerPath)
@@ -475,9 +564,13 @@ internal static class UiDriver
                 {
                     Thread.Sleep(450);
                     SaveShot(settings2, Path.Combine(shotDir, "settings-after-move.png"));
-                    ClickRelative(settings2, 362, 665);
-                    Thread.Sleep(500);
+                    ClickRelative(settings2, 515, 416);
+                    Thread.Sleep(200);
+                    ClickRelative(settings2, 491, 637);
+                    Thread.Sleep(800);
                     Check("SETTINGS_CLOSES", WaitForWindow(app2.Id, "设置 - 语贴", 400) == IntPtr.Zero);
+                    Check("ROTATE_SETTING_SAVED_OFF",
+                        ReadText(Path.Combine(movedDir, "phrases.json")).Contains("\"rotateAfterPaste\":false"));
                 }
 
                 // The top-right X must exit the process directly, regardless of tray settings.
@@ -684,6 +777,19 @@ internal static class UiDriver
         {
             return "";
         }
+    }
+
+    private static bool TitlesInOrder(string json, params string[] titles)
+    {
+        int previous = -1;
+        foreach (string title in titles)
+        {
+            string token = "\"title\":\"" + title + "\"";
+            int index = json.IndexOf(token, StringComparison.Ordinal);
+            if (index < 0 || index <= previous) return false;
+            previous = index;
+        }
+        return true;
     }
 
     private static bool WaitForStateLength(string path, int expectedLength, int timeoutMs)
